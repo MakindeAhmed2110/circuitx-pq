@@ -323,7 +323,7 @@ export function OrderForm({
               <span className="side-label">
                 <span className="side-title">{value === 'long' ? 'Long (bullish)' : 'Short (bearish)'}</span>
                 <span className="side-detail">
-                  {value === 'long' ? 'Buy' : 'Sell'} {coin || '—'}
+                  {value === 'long' ? 'Buy' : 'Sell'} {coin || '-'}
                 </span>
               </span>
             </button>
@@ -339,7 +339,7 @@ export function OrderForm({
         <span className="glass-box-col end">
           <span className="t-b3 muted">Current position</span>
           <span className={`t-h4 ${position ? (position.size > 0 ? 'up' : 'down') : ''}`}>
-            {position ? `${formatSize(position.size)} ${coin}` : '—'}
+            {position ? `${formatSize(position.size)} ${coin}` : '-'}
           </span>
         </span>
       </div>
@@ -425,12 +425,12 @@ export function OrderForm({
             <Field label="TP price" value={tpPx} onChange={setTpPx} />
             <div className="tpsl-readout">
               <span className="t-b3 muted">Gain</span>
-              <span className={`t-h4 ${tpGain >= 0 ? 'up' : 'down'}`}>{tpGain ? `${tpGain.toFixed(1)}%` : '—'}</span>
+              <span className={`t-h4 ${tpGain >= 0 ? 'up' : 'down'}`}>{tpGain ? `${tpGain.toFixed(1)}%` : '-'}</span>
             </div>
             <Field label="SL price" value={slPx} onChange={setSlPx} />
             <div className="tpsl-readout">
               <span className="t-b3 muted">Loss</span>
-              <span className="t-h4 down">{slLoss ? `${slLoss.toFixed(1)}%` : '—'}</span>
+              <span className="t-h4 down">{slLoss ? `${slLoss.toFixed(1)}%` : '-'}</span>
             </div>
           </motion.div>
         )}
@@ -458,9 +458,9 @@ export function OrderForm({
 
       <div className="order-summary">
         {[
-          ['Est. liquidation:', liquidation ? formatPrice(liquidation) : '—'],
-          ['Order value:', notional ? formatUsd(notional) : '—'],
-          ['Margin required:', margin ? formatUsd(margin) : '—'],
+          ['Est. liquidation:', liquidation ? formatPrice(liquidation) : '-'],
+          ['Order value:', notional ? formatUsd(notional) : '-'],
+          ['Margin required:', margin ? formatUsd(margin) : '-'],
           ['Fees (taker):', notional ? formatUsd(notional * 0.00045, 4) : '0.045%'],
         ].map(([label, value]) => (
           <div className="form-row" key={label}>
@@ -490,8 +490,8 @@ export function MarketStats({ market, ctx }: { market: Market | undefined; ctx: 
       { label: 'Funding 1h', value: formatPercent(funding, 4), tone: funding >= 0 ? 'up' : 'down' },
     ],
     [
-      { label: 'Max lev.', value: market ? `${market.maxLeverage}x` : '—' },
-      { label: 'Premium', value: ctx ? formatPercent(premium, 4) : '—' },
+      { label: 'Max lev.', value: market ? `${market.maxLeverage}x` : '-' },
+      { label: 'Premium', value: ctx ? formatPercent(premium, 4) : '-' },
       { label: 'Margin', value: market?.onlyIsolated ? 'Isolated' : 'Cross' },
     ],
   ];

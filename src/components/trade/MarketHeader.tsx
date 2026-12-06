@@ -50,7 +50,7 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
   const [picking, setPicking] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const countdown = useFundingCountdown();
-  const coin = market?.coin ?? '—';
+  const coin = market?.coin ?? '-';
   const symbol = market?.symbol ?? coin;
 
   useEffect(() => {
@@ -90,7 +90,7 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
   const fundingStats: Stat[] = [
     { label: 'Funding / 1h', value: formatPercent(funding, 4), tone: funding >= 0 ? 'up' : 'down' },
     { label: 'Next funding', value: countdown },
-    { label: 'Max leverage', value: market ? `${market.maxLeverage}x` : '—' },
+    { label: 'Max leverage', value: market ? `${market.maxLeverage}x` : '-' },
   ];
 
   return (

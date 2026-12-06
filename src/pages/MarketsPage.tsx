@@ -10,13 +10,14 @@ import { formatCompactUsd, formatPercent, formatPrice } from '../lib/format';
 
 type SortKey = 'coin' | 'midPx' | 'change24h' | 'dayNtlVlm' | 'openInterestUsd' | 'funding';
 
-const COLUMNS: { key: SortKey; label: string }[] = [
+/** `wide` columns are dropped on phones, where only market, price and change fit. */
+const COLUMNS: { key: SortKey; label: string; wide?: boolean }[] = [
   { key: 'coin', label: 'Market' },
   { key: 'midPx', label: 'Price' },
   { key: 'change24h', label: '24h change' },
-  { key: 'dayNtlVlm', label: '24h volume' },
-  { key: 'openInterestUsd', label: 'Open interest' },
-  { key: 'funding', label: 'Funding (1h)' },
+  { key: 'dayNtlVlm', label: '24h volume', wide: true },
+  { key: 'openInterestUsd', label: 'Open interest', wide: true },
+  { key: 'funding', label: 'Funding (1h)', wide: true },
 ];
 
 type CategoryTab = 'all' | MarketCategory;
@@ -61,7 +62,7 @@ export function MarketsPage() {
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="page-head markets-head">
         <div>
           <h1 className="page-title">Markets</h1>
           <p className="muted">
@@ -86,14 +87,14 @@ export function MarketsPage() {
         onChange={(value) => setParams(value === 'all' ? {} : { category: value }, { replace: true })}
       />
 
-      <div className="glass-card">
+      <div className="glass-card markets-card">
         <table className="data-table markets-table">
           <thead>
             <tr>
               {COLUMNS.map((col) => (
                 <th
                   key={col.key}
-                  className={sort.key === col.key ? 'sortable active' : 'sortable'}
+                  className={`sortable ${sort.key === col.key ? 'active' : ''} ${col.wide ? 'col-wide' : ''}`}
                   onClick={() =>
                     setSort((s) => ({ key: col.key, desc: s.key === col.key ? !s.desc : col.key !== 'coin' }))
                   }
@@ -102,7 +103,7 @@ export function MarketsPage() {
                   {sort.key === col.key && <span className="sort-arrow">{sort.desc ? '↓' : '↑'}</span>}
                 </th>
               ))}
-              <th />
+              <th className="col-wide" />
             </tr>
           </thead>
           <tbody>
@@ -134,10 +135,10 @@ export function MarketsPage() {
                   <Flash value={m.midPx}>{formatPrice(m.midPx)}</Flash>
                 </td>
                 <td className={m.change24h >= 0 ? 'up' : 'down'}>{formatPercent(m.change24h)}</td>
-                <td>{formatCompactUsd(m.dayNtlVlm)}</td>
-                <td>{formatCompactUsd(m.openInterestUsd)}</td>
-                <td className={m.funding >= 0 ? 'up' : 'down'}>{formatPercent(m.funding * 100, 4)}</td>
-                <td>
+                <td className="col-wide">{formatCompactUsd(m.dayNtlVlm)}</td>
+                <td className="col-wide">{formatCompactUsd(m.openInterestUsd)}</td>
+                <td className={`col-wide ${m.funding >= 0 ? 'up' : 'down'}`}>{formatPercent(m.funding * 100, 4)}</td>
+                <td className="col-wide">
                   <span className="row-btn">Trade</span>
                 </td>
               </motion.tr>

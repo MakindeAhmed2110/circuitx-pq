@@ -8,9 +8,10 @@ import { includeValidationInFees } from '../lib/starknetFees';
 
 const PRIVY_APP_ID = import.meta.env.VITE_PRIVY_APP_ID;
 export const STARKNET_NETWORK = import.meta.env.VITE_STARKNET_NETWORK ?? 'mainnet';
-// Public dRPC on mainnet rejects starknet_getClassHashAt, which account setup needs; Cartridge no longer serves Sepolia.
+// Cartridge answers 401 to browser origins it hasn't allowlisted (it only works from localhost), and public dRPC
+// rejects starknet_getClassHashAt, which account setup needs.
 const DEFAULT_RPC_URLS: Record<typeof STARKNET_NETWORK, string> = {
-  mainnet: 'https://api.cartridge.gg/x/starknet/mainnet',
+  mainnet: 'https://api.zan.top/public/starknet-mainnet',
   sepolia: 'https://starknet-sepolia.drpc.org',
 };
 const RPC_URL = import.meta.env.VITE_STARKNET_RPC_URL ?? DEFAULT_RPC_URLS[STARKNET_NETWORK];

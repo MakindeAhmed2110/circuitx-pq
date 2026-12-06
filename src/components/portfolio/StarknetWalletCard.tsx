@@ -277,7 +277,7 @@ function DepositModal({
                         </span>
                         <span className="sw-token-amount">
                           <span className="t-h4">
-                            {balances[t.symbol] === null ? '—' : formatSize(balances[t.symbol] ?? 0, t.displayDecimals)}
+                            {balances[t.symbol] === null ? '-' : formatSize(balances[t.symbol] ?? 0, t.displayDecimals)}
                           </span>
                           <span className="t-b3 muted">In wallet</span>
                         </span>
@@ -685,7 +685,7 @@ export function StarknetWalletCard({
           {!deployed && wallet && <ActivateAccount wallet={wallet} balances={balances} />}
         </div>
         <div className="sw-address">
-          <span className="mono">{address ? shorten(address, 10, 8) : '—'}</span>
+          <span className="mono">{address ? shorten(address, 10, 8) : '-'}</span>
           {address && <CopyButton value={address} />}
           {address && (
             <a className="aqua-link t-b3" href={`https://voyager.online/contract/${address}`} target="_blank" rel="noreferrer">

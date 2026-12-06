@@ -78,10 +78,10 @@ function Spread({ mid, spread, spreadPct }: { mid: number | null; spread: number
         <span className={`spread-arrow ${direction ?? ''}`} aria-hidden>
           ▲
         </span>
-        {mid == null ? '—' : formatPrice(mid)}
+        {mid == null ? '-' : formatPrice(mid)}
       </span>
       <span className="t-b2 muted">
-        Spread: {mid == null ? '—' : `${formatPrice(spread)} (${spreadPct.toFixed(4)}%)`}
+        Spread: {mid == null ? '-' : `${formatPrice(spread)} (${spreadPct.toFixed(4)}%)`}
       </span>
     </div>
   );

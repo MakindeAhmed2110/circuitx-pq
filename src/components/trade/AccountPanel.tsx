@@ -97,7 +97,7 @@ export function AccountPanel() {
                   <td className={p.unrealizedPnl >= 0 ? 'up' : 'down'}>
                     {formatUsd(p.unrealizedPnl)} ({formatPercent(p.returnOnEquity)})
                   </td>
-                  <td>{p.liquidationPx ? formatPrice(p.liquidationPx) : '—'}</td>
+                  <td>{p.liquidationPx ? formatPrice(p.liquidationPx) : '-'}</td>
                   <td>
                     {formatUsd(p.marginUsed)} <span className="muted">{p.leverageType}</span>
                   </td>
@@ -153,7 +153,7 @@ export function AccountPanel() {
                 <td>
                   {formatSize(o.sz)} / {formatSize(o.origSz)}
                 </td>
-                <td>{o.isTrigger ? `${o.triggerCondition}` : '—'}</td>
+                <td>{o.isTrigger ? `${o.triggerCondition}` : '-'}</td>
                 <td>
                   <button
                     className="row-btn"
@@ -199,7 +199,7 @@ export function AccountPanel() {
               <td>{formatUsd(num(f.px) * num(f.sz))}</td>
               <td className="muted">{formatUsd(f.fee, 4)}</td>
               <td className={num(f.closedPnl) >= 0 ? 'up' : 'down'}>
-                {num(f.closedPnl) ? formatUsd(f.closedPnl) : '—'}
+                {num(f.closedPnl) ? formatUsd(f.closedPnl) : '-'}
               </td>
             </tr>
           ))}

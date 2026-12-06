@@ -151,7 +151,7 @@ export function PortfolioPage() {
       <div className="page-head">
         <div>
           <h1 className="page-title">Portfolio</h1>
-          <p className="muted">Fund from Starknet, trade perpetuals, withdraw back — all from one account.</p>
+          <p className="muted">Fund from Starknet, trade perpetuals, withdraw back, all from one account.</p>
         </div>
       </div>
 

@@ -124,12 +124,12 @@ export function WithdrawCard({
           </div>
           <div className="form-row">
             <span className="muted">Ready to bridge</span>
-            <span className={arbitrumUsdc ? 'up' : ''}>{arbitrumUsdc === null ? '—' : formatUsd(arbitrumUsdc)}</span>
+            <span className={arbitrumUsdc ? 'up' : ''}>{arbitrumUsdc === null ? '-' : formatUsd(arbitrumUsdc)}</span>
           </div>
           <div className="form-row">
             <span className="muted">Gas (ETH on Arbitrum)</span>
             <span className={needsGas ? 'down' : ''}>
-              {arbitrumEth === null ? '—' : arbitrumEth.toLocaleString('en-US', { maximumFractionDigits: 6 })}
+              {arbitrumEth === null ? '-' : arbitrumEth.toLocaleString('en-US', { maximumFractionDigits: 6 })}
             </span>
           </div>
           {needsGas && tradingAddress && (

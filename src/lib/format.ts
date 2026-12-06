@@ -7,7 +7,7 @@ export function num(value: string | number | null | undefined): number {
 
 export function formatPrice(value: string | number | null | undefined): string {
   const n = num(value);
-  if (n === 0) return '—';
+  if (n === 0) return '-';
   const abs = Math.abs(n);
   const digits = abs >= 1000 ? 1 : abs >= 1 ? 3 : abs >= 0.01 ? 5 : 7;
   return n.toLocaleString('en-US', { minimumFractionDigits: Math.min(digits, 2), maximumFractionDigits: digits });

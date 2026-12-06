@@ -3574,6 +3574,77 @@ p {
   margin-bottom: 16px;
 }
 
+.markets-card {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+@media (max-width: 767px) {
+  .page {
+    padding: 20px 16px 32px;
+    gap: 14px;
+  }
+
+  .page-title {
+    font-size: 24px;
+  }
+
+  .markets-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .markets-head .search {
+    width: 100%;
+  }
+
+  .markets-tabs {
+    margin-bottom: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .markets-tabs .utab {
+    flex-shrink: 0;
+  }
+
+  .markets-table .col-wide {
+    display: none;
+  }
+
+  .markets-table th,
+  .markets-table td {
+    padding-inline: 8px;
+  }
+
+  .markets-table th:first-child,
+  .markets-table td:first-child {
+    padding-left: 14px;
+  }
+
+  .markets-table th:nth-child(3),
+  .markets-table td:nth-child(3) {
+    padding-right: 14px;
+  }
+
+  .markets-table th:not(:first-child),
+  .markets-table td:not(:first-child) {
+    text-align: right;
+  }
+
+  .markets-table td:first-child {
+    max-width: 46vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .markets-table .asset-cell strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 @media (max-width: 1023px) {
   .bottom-nav {
     display: flex;

@@ -112,7 +112,7 @@ export function DepositCard({
       </label>
       <div className="form-row">
         <span className="muted">Wallet balance</span>
-        <span>{balance === null ? '—' : `${balance.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${asset}`}</span>
+        <span>{balance === null ? '-' : `${balance.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${asset}`}</span>
       </div>
 
       <AnimatePresence initial={false}>
@@ -136,11 +136,11 @@ export function DepositCard({
                   )}
                   <div className="form-row">
                     <span className="muted">You receive</span>
-                    <span className="up">{preview.receive !== null ? formatUsd(preview.receive) : '—'}</span>
+                    <span className="up">{preview.receive !== null ? formatUsd(preview.receive) : '-'}</span>
                   </div>
                   <div className="form-row">
                     <span className="muted">Network fee</span>
-                    <span>{preview.fee !== null ? formatUsd(preview.fee, 4) : '—'}</span>
+                    <span>{preview.fee !== null ? formatUsd(preview.fee, 4) : '-'}</span>
                   </div>
                   <div className="form-row">
                     <span className="muted">Arrives in</span>
