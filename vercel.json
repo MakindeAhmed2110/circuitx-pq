@@ -1,3 +1,6 @@
 {
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/coins/:path*", "destination": "https://app.hyperliquid.xyz/coins/:path*" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ]
 }

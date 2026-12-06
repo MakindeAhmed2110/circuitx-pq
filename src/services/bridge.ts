@@ -42,8 +42,14 @@ export type BridgeStatus =
   | 'cancelled'
   | string;
 
-export async function getBridgeQuote(direction: 'deposit' | 'withdraw', amount?: number) {
-  return callApi<{ limits: BridgeLimits; quote?: BridgeQuote | null }>('/api/bridge/quote', { direction, amount });
+export type BridgeAsset = 'USDC' | 'ETH';
+
+export async function getBridgeQuote(direction: 'deposit' | 'withdraw', amount?: number, asset: BridgeAsset = 'USDC') {
+  return callApi<{ limits: BridgeLimits; quote?: BridgeQuote | null; asset?: BridgeAsset }>('/api/bridge/quote', {
+    direction,
+    amount,
+    asset,
+  });
 }
 
 async function quoteStrkToUsdc(wallet: WalletInterface, amount: string) {
@@ -111,10 +117,11 @@ export async function deposit(
   return { swapId: bridge.swapId, txHash: tx.hash, explorerUrl: tx.explorerUrl };
 }
 
-export async function bridgeToStarknet(amount: number, accessToken: AccessToken) {
-  return callApi<{ swapId: string; transactionId: string | null }>(
+export async function bridgeToStarknet(amount: number, accessToken: AccessToken, asset: BridgeAsset = 'USDC') {
+  const rounded = asset === 'ETH' ? Math.floor(amount * 1e8) / 1e8 : Math.floor(amount * 1e6) / 1e6;
+  return callApi<{ swapId: string; transactionId: string | null; asset?: BridgeAsset }>(
     '/api/bridge/withdraw',
-    { amount: Math.floor(amount * 1e6) / 1e6 },
+    { amount: rounded, asset },
     accessToken,
   );
 }

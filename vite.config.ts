@@ -88,5 +88,22 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_PRIVY_APP_ID': JSON.stringify(env.PRIVY_APP_ID ?? ''),
     },
+    server: {
+      proxy: {
+        // Hyperliquid coin SVGs (no CORS on their CDN) — same path as Vercel rewrite.
+        '/coins': {
+          target: 'https://app.hyperliquid.xyz',
+          changeOrigin: true,
+        },
+      },
+    },
+    preview: {
+      proxy: {
+        '/coins': {
+          target: 'https://app.hyperliquid.xyz',
+          changeOrigin: true,
+        },
+      },
+    },
   };
 });

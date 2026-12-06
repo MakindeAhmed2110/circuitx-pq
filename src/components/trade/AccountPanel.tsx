@@ -4,11 +4,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Tabs } from '../Tabs';
 import { toast } from '../Toaster';
 import { CoinIcon } from '../CoinIcon';
-import { useAccount } from '../../hooks/useAccount';
+import { useAccount, type Position } from '../../hooks/useAccount';
 import { useMarkets } from '../../markets/context';
 import { useWallet } from '../../wallet/context';
 import { cancelOrder, closePosition } from '../../services/exchange';
 import { formatDateTime, formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
+import { PnlShareModal, type PnlShareSnapshot } from './PnlShareModal';
 
 type View = 'positions' | 'orders' | 'fills' | 'balances';
 
@@ -20,12 +21,25 @@ function Empty({ children }: { children: ReactNode }) {
   );
 }
 
+function toSnapshot(p: Position, markPx: number, closed = false): PnlShareSnapshot {
+  return {
+    coin: p.coin,
+    side: p.size > 0 ? 'long' : 'short',
+    leverage: p.leverage,
+    pnlPct: p.returnOnEquity,
+    entryPx: p.entryPx,
+    markPx: markPx || p.entryPx,
+    closed,
+  };
+}
+
 export function AccountPanel() {
   const [view, setView] = useState<View>('positions');
   const { status, login, accessToken } = useWallet();
   const account = useAccount();
   const { byCoin } = useMarkets();
   const [busy, setBusy] = useState<string | null>(null);
+  const [share, setShare] = useState<PnlShareSnapshot | null>(null);
 
   const run = async (key: string, task: () => Promise<unknown>, success: string) => {
     setBusy(key);
@@ -33,6 +47,24 @@ export function AccountPanel() {
       await task();
       toast('success', success);
       account.refresh();
+    } catch (error) {
+      toast('error', 'Request failed', error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const closeAndShare = async (p: Position) => {
+    const market = byCoin.get(p.coin);
+    if (!market) return;
+    const snapshot = toSnapshot(p, market.markPx, true);
+    setBusy(p.coin);
+    try {
+      await closePosition(market, p.size, accessToken);
+      toast('success', `Closed ${p.coin}`);
+      account.refresh();
+      // Freeze exact PnL from the moment of close, then open share card.
+      setShare(snapshot);
     } catch (error) {
       toast('error', 'Request failed', error instanceof Error ? error.message : String(error));
     } finally {
@@ -102,15 +134,22 @@ export function AccountPanel() {
                     {formatUsd(p.marginUsed)} <span className="muted">{p.leverageType}</span>
                   </td>
                   <td>
-                    <button
-                      className="row-btn"
-                      disabled={!market || busy === p.coin}
-                      onClick={() =>
-                        market && void run(p.coin, () => closePosition(market, p.size, accessToken), `Closed ${p.coin}`)
-                      }
-                    >
-                      {busy === p.coin ? 'Closing…' : 'Market close'}
-                    </button>
+                    <span className="row-actions">
+                      <button
+                        className="pnl-btn"
+                        type="button"
+                        onClick={() => setShare(toSnapshot(p, market?.markPx ?? p.entryPx))}
+                      >
+                        PnL
+                      </button>
+                      <button
+                        className="row-btn"
+                        disabled={!market || busy === p.coin}
+                        onClick={() => void closeAndShare(p)}
+                      >
+                        {busy === p.coin ? 'Closing…' : 'Market close'}
+                      </button>
+                    </span>
                   </td>
                 </motion.tr>
               );
@@ -242,27 +281,32 @@ export function AccountPanel() {
   }
 
   return (
-    <section className="account-panel">
-      <div className="account-panel-head">
-        <Tabs id="account" className="account-tabs" fill={false} tabs={tabs} value={view} onChange={setView} />
-        <span className="panel-meta">
-          <span className="t-b2 muted">Equity</span>
-          <span className="t-h4">{formatUsd(account.accountValue)}</span>
-        </span>
-      </div>
-      <div className="table-wrap">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={view + status}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15 }}
-          >
-            {body}
-          </motion.div>
-        </AnimatePresence>
-      </div>
-    </section>
+    <>
+      <section className="account-panel">
+        <div className="account-panel-head">
+          <Tabs id="account" className="account-tabs" fill={false} tabs={tabs} value={view} onChange={setView} />
+          <span className="panel-meta">
+            <span className="t-b2 muted">Equity</span>
+            <span className="t-h4">{formatUsd(account.accountValue)}</span>
+          </span>
+        </div>
+        <div className="table-wrap">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={view + status}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+            >
+              {body}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </section>
+      <AnimatePresence>
+        {share ? <PnlShareModal key="pnl-share" snapshot={share} onClose={() => setShare(null)} /> : null}
+      </AnimatePresence>
+    </>
   );
 }

@@ -41,6 +41,7 @@ export function coinToMarket(coin: string): string {
   return `${coin}-USD`;
 }
 
+/** Same-origin proxy — Hyperliquid CDN has no CORS, which breaks `<img crossOrigin>` + exports. */
 export function coinIcon(coin: string): string {
-  return `https://app.hyperliquid.xyz/coins/${coin}.svg`;
+  return `/coins/${coin}.svg`;
 }

@@ -1,13 +1,10 @@
-import { useState } from 'react';
 import { motion } from 'motion/react';
 import { useWallet } from '../../wallet/context';
-import { bridgeToStarknet, STARKNET_TOKENS } from '../../services/bridge';
+import { STARKNET_TOKENS } from '../../services/bridge';
 import { formatSize, formatUsd, shorten } from '../../lib/format';
-import { toast } from '../Toaster';
 import { CopyButton } from '../CopyButton';
 import { TokenLogo } from '../TokenLogo';
 import { MIN_BRIDGE, MIN_GAS_ETH } from './WithdrawCard';
-import type { Transfer } from '../../hooks/useTransfers';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 /** Dust below this is not worth surfacing. */
@@ -16,34 +13,18 @@ const MIN_VISIBLE_USDC = 0.01;
 export function ArbitrumTransitCard({
   usdc,
   eth,
-  onChanged,
-  onSubmitted,
+  onOpenBridge,
 }: {
   usdc: number | null;
   eth: number | null;
-  onChanged: () => void;
-  onSubmitted: (transfer: Omit<Transfer, 'createdAt' | 'status'>) => void;
+  onChanged?: () => void;
+  onSubmitted?: (transfer: Omit<import('../../hooks/useTransfers').Transfer, 'createdAt' | 'status'>) => void;
+  onOpenBridge: () => void;
 }) {
-  const { accessToken, tradingAddress } = useWallet();
-  const [busy, setBusy] = useState(false);
+  const { tradingAddress } = useWallet();
   if (!tradingAddress || usdc === null || usdc < MIN_VISIBLE_USDC) return null;
 
   const canBridge = usdc >= MIN_BRIDGE && eth !== null && eth >= MIN_GAS_ETH;
-
-  const bridge = async () => {
-    if (!canBridge) return;
-    setBusy(true);
-    try {
-      const result = await bridgeToStarknet(usdc, accessToken);
-      onSubmitted({ id: result.swapId, direction: 'withdraw', amount: usdc, asset: 'USDC' });
-      toast('success', 'Bridging to Starknet', 'USDC will arrive in your Starknet wallet shortly.');
-      onChanged();
-    } catch (error) {
-      toast('error', 'Bridge failed', error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <motion.section
@@ -83,12 +64,11 @@ export function ArbitrumTransitCard({
         </span>
         <motion.button
           className="sw-action arbitrum-bridge"
-          disabled={!canBridge || busy}
-          title={canBridge ? undefined : 'Needs a little ETH on Arbitrum for gas'}
-          onClick={() => void bridge()}
+          title={canBridge ? 'Open bridge' : 'Needs a little ETH on Arbitrum for gas — open bridge for details'}
+          onClick={onOpenBridge}
           whileTap={{ scale: 0.96 }}
         >
-          {busy ? <span className="spinner" /> : <span className="sw-action-icon">→</span>}
+          <span className="sw-action-icon">↔</span>
           <span className="t-b2">Bridge to Starknet</span>
         </motion.button>
       </div>

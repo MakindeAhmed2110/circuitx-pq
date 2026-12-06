@@ -655,6 +655,7 @@ export function StarknetWalletCard({
   onChanged,
   depositToTrading,
   withdrawFromTrading,
+  onBridge,
 }: {
   balances: Balances;
   priceOf: (t: WalletToken) => number;
@@ -663,8 +664,9 @@ export function StarknetWalletCard({
   onChanged: () => void;
   depositToTrading: ReactNode;
   withdrawFromTrading: ReactNode;
+  onBridge?: () => void;
 }) {
-  const { wallet, address, deployed } = useWallet();
+  const { wallet, address, deployed, tradingAddress } = useWallet();
   const [modal, setModal] = useState<'deposit' | 'withdraw' | null>(null);
 
   return (
@@ -710,6 +712,15 @@ export function StarknetWalletCard({
           <motion.button className="sw-action" whileTap={{ scale: 0.96 }} onClick={() => setModal('deposit')} disabled={!address}>
             <span className="sw-action-icon">↓</span>
             <span className="t-b2">Deposit</span>
+          </motion.button>
+          <motion.button
+            className="sw-action sw-action-bridge"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => onBridge?.()}
+            disabled={!onBridge || !tradingAddress}
+          >
+            <span className="sw-action-icon">↔</span>
+            <span className="t-b2">Bridge</span>
           </motion.button>
           <motion.button className="sw-action" whileTap={{ scale: 0.96 }} onClick={() => setModal('withdraw')} disabled={!wallet}>
             <span className="sw-action-icon">↑</span>

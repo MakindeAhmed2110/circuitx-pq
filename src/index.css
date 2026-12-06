@@ -2694,6 +2694,137 @@ p {
   transform: translateY(-2px);
 }
 
+.sw-action-bridge .sw-action-icon {
+  background: linear-gradient(135deg, var(--aqua), var(--lavender));
+}
+
+.bridge-modal .bridge-route {
+  display: grid;
+  place-items: center;
+  margin: 8px 0 16px;
+  min-height: 44px;
+}
+
+.bridge-route-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.bridge-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.bridge-pill.accent {
+  background: rgba(19, 221, 197, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(19, 221, 197, 0.45);
+  color: var(--aqua);
+}
+
+.bridge-arrow {
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.bridge-tabs {
+  margin-bottom: 16px;
+}
+
+.bridge-panel {
+  gap: 14px;
+}
+
+.bridge-balances {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.bridge-balance {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.bridge-balance strong {
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
+.bridge-asset-row {
+  display: flex;
+  gap: 8px;
+}
+
+.bridge-asset {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  transition:
+    color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s;
+}
+
+.bridge-asset.active {
+  color: var(--text);
+  background: rgba(19, 221, 197, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(19, 221, 197, 0.45);
+}
+
+.bridge-asset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.bridge-asset-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.bridge-asset-dot.usdc {
+  background: #2775ca;
+}
+
+.bridge-asset-dot.eth {
+  background: #8c8cff;
+}
+
+.bridge-hint {
+  margin-bottom: 4px !important;
+}
+
+@media (max-width: 560px) {
+  .bridge-balances {
+    grid-template-columns: 1fr;
+  }
+
+  .sw-actions {
+    flex-wrap: wrap;
+  }
+}
+
 .sw-tokens {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3570,6 +3701,141 @@ p {
   letter-spacing: 0.2px;
 }
 
+
+.docs-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.docs-sidebar {
+  position: sticky;
+  top: 16px;
+  padding: 16px 12px;
+}
+
+.docs-sidebar-title {
+  margin: 0 8px 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.docs-side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.docs-side-link {
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 2px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 13px;
+  transition: color 0.15s, background 0.15s;
+}
+
+.docs-side-link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.docs-side-link.active {
+  color: #fff;
+  background: rgba(19, 221, 197, 0.08);
+  box-shadow: inset 2px 0 0 var(--aqua);
+}
+
+.docs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.docs-section {
+  padding: 22px 24px;
+}
+
+.docs-section h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.docs-section p,
+.docs-section li {
+  color: rgba(255, 255, 255, 0.72);
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+.docs-section p + p,
+.docs-section p + ol,
+.docs-section p + ul,
+.docs-section ol + p,
+.docs-section ul + p {
+  margin-top: 12px;
+}
+
+.docs-section ol,
+.docs-section ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.docs-section a {
+  color: var(--aqua);
+}
+
+.docs-section a:hover {
+  text-decoration: underline;
+}
+
+.docs-section strong {
+  color: #fff;
+  font-weight: 500;
+}
+
+@media (max-width: 1023px) {
+  .docs-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .docs-sidebar {
+    position: static;
+    padding: 12px;
+  }
+
+  .docs-side-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .docs-side-link.active {
+    box-shadow: none;
+    border-bottom: 2px solid var(--aqua);
+    border-radius: 2px 2px 0 0;
+  }
+
+  .docs-section {
+    padding: 18px 16px;
+  }
+
+  .bn-item {
+    padding-inline: 2px;
+  }
+
+  .bn-label {
+    font-size: 10px;
+  }
+}
+
 .markets-tabs {
   margin-bottom: 16px;
 }
@@ -3714,3 +3980,286 @@ p {
     font-size: 11px;
   }
 }
+
+/* ---------- PnL share card (Figma 1080×1080 Miracle trade card) ---------- */
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pnl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border-radius: 2px;
+  background: rgba(16, 237, 191, 0.12);
+  color: #10edbf;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: background 0.2s, color 0.2s;
+}
+
+.pnl-btn:hover {
+  background: rgba(16, 237, 191, 0.2);
+  color: #7ff5db;
+}
+
+.pnl-share-modal {
+  width: min(460px, calc(100vw - 24px));
+  padding-bottom: 22px;
+}
+
+.pnl-share-preview {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 18px;
+}
+
+.pnl-share-stage {
+  width: 360px;
+  height: 360px;
+  overflow: hidden;
+  position: relative;
+}
+
+.pnl-share-stage .pnl-card {
+  transform: scale(0.333333);
+  transform-origin: top left;
+}
+
+.pnl-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.pnl-share-actions .btn-place {
+  flex: 1 1 120px;
+}
+
+.pnl-share-secondary {
+  min-width: 108px;
+}
+
+.pnl-share-x {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.pnl-card {
+  position: relative;
+  width: 1080px;
+  height: 1080px;
+  overflow: hidden;
+  background: #0c131d;
+  color: #f8fcfc;
+  font-family: var(--font-golos);
+}
+
+.pnl-card-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pnl-card-bg-img {
+  position: absolute;
+  top: 0;
+  left: -179.87%;
+  width: 300.07%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+}
+
+.pnl-card-brand {
+  position: absolute;
+  top: 64px;
+  left: 36px;
+  display: flex;
+  align-items: center;
+  gap: 16.5px;
+}
+
+.pnl-card-mark {
+  width: 126px;
+  height: 117px;
+  object-fit: contain;
+}
+
+.pnl-card-wordmark {
+  width: 224px;
+  height: 44px;
+  display: block;
+  object-fit: contain;
+}
+
+.pnl-card-trade {
+  position: absolute;
+  top: 266px;
+  left: 38px;
+  right: 38px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+  overflow: hidden;
+}
+
+.pnl-card-position {
+  display: flex;
+  align-items: center;
+  gap: 23px;
+  min-width: 0;
+}
+
+.pnl-card-token {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+}
+
+.pnl-card-token .coin-icon {
+  width: 76px !important;
+  height: 76px !important;
+  border-radius: 50%;
+}
+
+.pnl-card-side {
+  font-size: 55px;
+  font-weight: 500;
+  line-height: 61px;
+  letter-spacing: -1.1px;
+  white-space: nowrap;
+  color: #f8fcfc;
+}
+
+.pnl-card-lev {
+  flex-shrink: 0;
+  padding: 12px 18px;
+  border-radius: 40px;
+  background: rgba(244, 225, 222, 0.22);
+  font-size: 33px;
+  font-weight: 500;
+  line-height: 37px;
+  letter-spacing: -0.66px;
+  color: #f8fcfc;
+}
+
+.pnl-card-pct {
+  margin: 0;
+  font-size: 133px;
+  font-weight: 500;
+  line-height: 145px;
+  letter-spacing: -5.32px;
+  white-space: nowrap;
+}
+
+.pnl-card-pct.up {
+  color: #10edbf;
+}
+
+.pnl-card-pct.down {
+  color: #f52b48;
+}
+
+.pnl-card-prices {
+  position: absolute;
+  top: 610px;
+  left: 38px;
+  right: 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 39px;
+}
+
+.pnl-card-price-row {
+  display: flex;
+  align-items: center;
+}
+
+.pnl-card-price-label {
+  width: 251px;
+  flex-shrink: 0;
+  font-size: 41px;
+  font-weight: 500;
+  line-height: 45px;
+  letter-spacing: -0.82px;
+  color: #f8fcfc;
+}
+
+.pnl-card-price-value {
+  font-size: 42px;
+  font-weight: 500;
+  line-height: 45px;
+  letter-spacing: -0.84px;
+  font-variant-numeric: tabular-nums;
+  color: #f8fcfc;
+}
+
+.pnl-card-referral {
+  position: absolute;
+  top: 887px;
+  left: 38px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+.pnl-card-referral-label {
+  font-size: 39px;
+  font-weight: 500;
+  line-height: 44px;
+  letter-spacing: -0.78px;
+  color: #798592;
+}
+
+.pnl-card-referral-value {
+  font-size: 48px;
+  font-weight: 500;
+  line-height: 54px;
+  letter-spacing: -0.96px;
+  color: #f8fcfc;
+}
+
+.pnl-card-qr {
+  position: absolute;
+  top: 785px;
+  left: 811px;
+  width: 220px;
+  height: 220px;
+  padding: 0;
+  background: #fff;
+  line-height: 0;
+  overflow: hidden;
+}
+
+.pnl-card-qr .qr-code {
+  display: block;
+  width: 220px;
+  height: 220px;
+}
+
+@media (max-width: 420px) {
+  .pnl-share-stage {
+    width: min(360px, calc(100vw - 64px));
+    height: min(360px, calc(100vw - 64px));
+  }
+
+  .pnl-share-stage .pnl-card {
+    transform: scale(calc(min(360px, 100vw - 64px) / 1080));
+  }
+}
+

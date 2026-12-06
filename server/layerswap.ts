@@ -48,8 +48,20 @@ async function sendArbitrumTransaction(walletId: string, transaction: { to: stri
 const ROUTES = {
   deposit: { source_network: STARKNET, source_token: 'USDC', destination_network: HYPERLIQUID, destination_token: 'USDC' },
   withdraw: { source_network: ARBITRUM, source_token: 'USDC', destination_network: STARKNET, destination_token: 'USDC' },
+  withdraw_eth: { source_network: ARBITRUM, source_token: 'ETH', destination_network: STARKNET, destination_token: 'ETH' },
 } as const;
 type Direction = keyof typeof ROUTES;
+type BridgeAsset = 'USDC' | 'ETH';
+
+function parseAsset(value: unknown): BridgeAsset {
+  if (value === undefined || value === null || value === 'USDC') return 'USDC';
+  if (value === 'ETH') return 'ETH';
+  throw new HttpError(400, 'asset must be USDC or ETH');
+}
+
+function withdrawRoute(asset: BridgeAsset) {
+  return asset === 'ETH' ? ROUTES.withdraw_eth : ROUTES.withdraw;
+}
 
 interface DepositAction {
   type: string;
@@ -94,16 +106,21 @@ function parseAmount(value: unknown): number {
 
 export const handleBridgeQuote = withErrors(async (request) => {
   const body = await readJson(request);
-  const route = ROUTES[parseDirection(body.direction)];
+  const direction = parseDirection(body.direction);
+  const asset = parseAsset(body.asset);
+  if (asset === 'ETH' && direction !== 'withdraw') {
+    throw new HttpError(400, 'ETH bridging is only supported from Arbitrum to Starknet');
+  }
+  const route = direction === 'withdraw' ? withdrawRoute(asset) : ROUTES[direction];
   const query = new URLSearchParams(route);
   const limits = await layerswap<{ min_amount: number; max_amount: number }>(`/limits?${query}`);
-  if (body.amount === undefined) return { limits };
+  if (body.amount === undefined) return { limits, asset };
 
   const amount = parseAmount(body.amount);
-  if (amount < limits.min_amount || amount > limits.max_amount) return { limits, quote: null };
+  if (amount < limits.min_amount || amount > limits.max_amount) return { limits, quote: null, asset };
   query.set('amount', String(amount));
   const { quote } = await layerswap<{ quote: Record<string, unknown> }>(`/quote?${query}`);
-  return { limits, quote };
+  return { limits, quote, asset };
 });
 
 export const handleBridgeDeposit = withErrors(async (request) => {
@@ -135,7 +152,10 @@ export const handleBridgeDeposit = withErrors(async (request) => {
 
 export const handleBridgeWithdraw = withErrors(async (request) => {
   const { userId } = await authenticate(request);
-  const amount = parseAmount((await readJson(request)).amount);
+  const body = await readJson(request);
+  const amount = parseAmount(body.amount);
+  const asset = parseAsset(body.asset);
+  const route = withdrawRoute(asset);
   const [starknet, trading] = await Promise.all([
     requireWallet(userId, 'starknet'),
     requireWallet(userId, 'ethereum'),
@@ -144,39 +164,46 @@ export const handleBridgeWithdraw = withErrors(async (request) => {
   const created = await layerswap<CreatedSwap>('/swaps', {
     method: 'POST',
     body: JSON.stringify({
-      ...ROUTES.withdraw,
+      ...route,
       amount,
       source_address: trading.address,
       destination_address: starknet.address,
       refund_address: trading.address,
       use_depository: true,
-      reference_id: `perpl-withdraw-${userId}-${Date.now()}`,
+      reference_id: `perpl-withdraw-${asset.toLowerCase()}-${userId}-${Date.now()}`,
     }),
   });
 
   const action = created.deposit_actions.find((a) => a.type.toLowerCase().includes('transfer'));
   if (!action) throw new HttpError(502, 'Bridge returned no deposit instructions');
   const required = parseUnits(String(created.swap.requested_amount), action.token.decimals);
+  const ethBalance = await arbitrum.getBalance({ address: trading.address as Hex });
+  const native = isNativeToken(action.token.contract);
 
-  // The trading wallet pays its own Arbitrum gas, so it must hold a little ETH.
-  if ((await arbitrum.getBalance({ address: trading.address as Hex })) === 0n) {
-    throw new HttpError(400, `Send a little ETH on Arbitrum to your trading account (${trading.address}) to pay bridge gas`);
+  // Trading wallet pays Arbitrum gas. For ETH bridges keep a dust reserve for the tx itself.
+  if (ethBalance === 0n || (native && ethBalance <= BigInt(action.amount_in_base_units))) {
+    throw new HttpError(
+      400,
+      `Send a little ETH on Arbitrum to your trading account (${trading.address}) to cover the bridge${native ? ' amount and gas' : ' gas'}`,
+    );
   }
 
-  const approval = await sendArbitrumTransaction(trading.id, {
-    to: action.token.contract,
-    data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [action.to_address as Hex, required] }),
-    value: '0x0',
-  });
-  const receipt = await arbitrum.waitForTransactionReceipt({ hash: approval, timeout: APPROVAL_TIMEOUT_MS });
-  if (receipt.status !== 'success') throw new HttpError(502, 'USDC approval failed on Arbitrum');
+  if (!native) {
+    const approval = await sendArbitrumTransaction(trading.id, {
+      to: action.token.contract,
+      data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [action.to_address as Hex, required] }),
+      value: '0x0',
+    });
+    const receipt = await arbitrum.waitForTransactionReceipt({ hash: approval, timeout: APPROVAL_TIMEOUT_MS });
+    if (receipt.status !== 'success') throw new HttpError(502, 'USDC approval failed on Arbitrum');
+  }
 
   const hash = await sendArbitrumTransaction(trading.id, {
     to: action.to_address,
-    data: action.call_data as Hex,
-    value: isNativeToken(action.token.contract) ? `0x${BigInt(action.amount_in_base_units).toString(16)}` : '0x0',
+    data: (action.call_data || '0x') as Hex,
+    value: native ? `0x${BigInt(action.amount_in_base_units).toString(16)}` : '0x0',
   });
-  return { swapId: created.swap.id, transactionId: hash };
+  return { swapId: created.swap.id, transactionId: hash, asset };
 });
 
 export const handleBridgeStatus = withErrors(async (request) => {

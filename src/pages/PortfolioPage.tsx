@@ -11,6 +11,7 @@ import { DepositCard } from '../components/portfolio/DepositCard';
 import { WithdrawCard } from '../components/portfolio/WithdrawCard';
 import { StarknetWalletCard } from '../components/portfolio/StarknetWalletCard';
 import { ArbitrumTransitCard } from '../components/portfolio/ArbitrumTransitCard';
+import { BridgeModal } from '../components/portfolio/BridgeModal';
 
 const BALANCE_REFRESH_MS = 20_000;
 
@@ -100,6 +101,7 @@ export function PortfolioPage() {
   const starknet = useStarknetBalances(wallet);
   const [arbitrumUsdc, setArbitrumUsdc] = useState<number | null>(null);
   const [arbitrumEth, setArbitrumEth] = useState<number | null>(null);
+  const [bridgeOpen, setBridgeOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const refreshStarknet = starknet.refresh;
   const refresh = useCallback(() => {
@@ -200,6 +202,7 @@ export function PortfolioPage() {
         totalUsd={starknet.totalUsd}
         loaded={starknet.loaded}
         onChanged={refreshStarknet}
+        onBridge={() => setBridgeOpen(true)}
         depositToTrading={
           <DepositCard
             balances={starknet.balances}
@@ -213,7 +216,23 @@ export function PortfolioPage() {
         withdrawFromTrading={<WithdrawCard arbitrumUsdc={arbitrumUsdc} arbitrumEth={arbitrumEth} onChanged={refresh} onSubmitted={add} />}
       />
 
-      <ArbitrumTransitCard usdc={arbitrumUsdc} eth={arbitrumEth} onChanged={refresh} onSubmitted={add} />
+      <ArbitrumTransitCard
+        usdc={arbitrumUsdc}
+        eth={arbitrumEth}
+        onChanged={refresh}
+        onSubmitted={add}
+        onOpenBridge={() => setBridgeOpen(true)}
+      />
+
+      <BridgeModal
+        open={bridgeOpen}
+        onClose={() => setBridgeOpen(false)}
+        balances={starknet.balances}
+        arbitrumUsdc={arbitrumUsdc}
+        arbitrumEth={arbitrumEth}
+        onChanged={refresh}
+        onSubmitted={add}
+      />
       {transfers.length > 0 && (
         <div className="glass-card">
           <div className="card-head">

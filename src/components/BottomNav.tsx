@@ -54,6 +54,14 @@ const AccountIcon: Icon = ({ active }) => (
   </svg>
 );
 
+const DocsIcon: Icon = ({ active }) => (
+  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
+    <path d="M7 3.5h7.5L19 8v12.5H7z" {...stroke} fill={active ? 'currentColor' : 'none'} fillOpacity={active ? 0.12 : 0} />
+    <path d="M14.5 3.5V8H19" {...stroke} />
+    <path d="M10 12h6M10 15.5h6M10 19h3.5" {...stroke} />
+  </svg>
+);
+
 interface Item {
   id: string;
   label: string;
@@ -76,6 +84,7 @@ const ITEMS: Item[] = [
   },
   { id: 'stocks', label: 'Stocks', to: '/markets?category=stocks', Icon: StocksIcon, isActive: marketsTab('stocks') },
   { id: 'tradfi', label: 'TradFi', to: '/markets?category=tradfi', Icon: TradFiIcon, isActive: marketsTab('tradfi') },
+  { id: 'docs', label: 'Docs', to: '/docs', Icon: DocsIcon, isActive: (s) => s === 'docs' },
   { id: 'account', label: 'Account', to: '/portfolio', Icon: AccountIcon, isActive: (s) => s === 'portfolio' },
 ];
 

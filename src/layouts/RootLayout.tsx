@@ -8,6 +8,7 @@ const NAV = [
   { to: '/trade', label: 'Perps' },
   { to: '/markets', label: 'Markets' },
   { to: '/portfolio', label: 'Portfolio' },
+  { to: '/docs', label: 'Docs' },
 ];
 
 function Footer() {
@@ -25,6 +26,9 @@ function Footer() {
         </Link>
         <Link to="/portfolio" className="t-b3 muted">
           Portfolio
+        </Link>
+        <Link to="/docs" className="t-b3 muted">
+          Docs
         </Link>
         <span className="t-b2 muted">Powered by CircuitX v1.0</span>
       </span>

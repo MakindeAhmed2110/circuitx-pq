@@ -17,6 +17,7 @@ export function CoinIcon({ coin, size = 24 }: { coin: string; size?: number }) {
       alt=""
       width={size}
       height={size}
+      crossOrigin="anonymous"
       onError={() => setFailedCoin(coin)}
     />
   );
