@@ -43,14 +43,62 @@ export interface Session {
   userId: string;
 }
 
+function peekToken(token: string): Record<string, unknown> {
+  try {
+    const [headerB64, payloadB64] = token.split('.');
+    const decode = (part: string) =>
+      JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    const header = decode(headerB64);
+    const payload = decode(payloadB64);
+    return {
+      parts: token.split('.').length,
+      alg: header.alg,
+      typ: header.typ,
+      kid: header.kid,
+      aud: payload.aud,
+      iss: payload.iss,
+      exp: payload.exp,
+      iat: payload.iat,
+      subPrefix: typeof payload.sub === 'string' ? payload.sub.slice(0, 18) : payload.sub,
+      expectedAud: process.env.PRIVY_APP_ID,
+      audMatch: payload.aud === process.env.PRIVY_APP_ID,
+      expired: typeof payload.exp === 'number' ? payload.exp * 1000 < Date.now() : null,
+    };
+  } catch (error) {
+    return { parseError: error instanceof Error ? error.message : String(error), tokenLen: token.length };
+  }
+}
+
 export async function authenticate(request: Request): Promise<Session> {
-  const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const rawAuth = request.headers.get('authorization');
+  const token = rawAuth?.replace(/^Bearer\s+/i, '').trim();
   if (!token) throw new HttpError(401, 'Missing access token');
   try {
     const claims = await privy().utils().auth().verifyAccessToken(token);
     return { userId: claims.user_id };
-  } catch {
-    throw new HttpError(401, 'Invalid access token');
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    // Re-verify with jose so we keep the real failure mode (SDK swallows it).
+    let joseDetail: string | undefined;
+    try {
+      const { createRemoteJWKSet, jwtVerify } = await import('jose');
+      const appId = process.env.PRIVY_APP_ID!;
+      const JWKS = createRemoteJWKSet(new URL(`https://api.privy.io/v1/apps/${appId}/jwks.json`));
+      await jwtVerify(token, JWKS, { audience: appId, issuer: 'privy.io', algorithms: ['ES256'] });
+    } catch (joseError) {
+      joseDetail =
+        joseError instanceof Error
+          ? `${(joseError as { code?: string }).code ?? joseError.name}: ${joseError.message}`
+          : String(joseError);
+    }
+    console.error('Privy access token rejected:', detail, {
+      joseDetail,
+      authHeaderLen: rawAuth?.length,
+      tokenLen: token.length,
+      tokenDots: token.split('.').length,
+      ...peekToken(token),
+    });
+    throw new HttpError(401, detail || 'Invalid access token');
   }
 }
 

@@ -3574,19 +3574,43 @@ p {
   margin-bottom: 16px;
 }
 
-.markets-card {
-  overflow-x: auto;
-  scrollbar-width: none;
+.markets-list {
+  width: 100%;
 }
 
-@media (max-width: 767px) {
+.markets-vol-mobile {
+  display: none;
+}
+
+.markets-change {
+  display: inline;
+}
+
+/* Match bottom-nav breakpoint so Markets / Stocks / TradFi never keep the wide desktop columns. */
+@media (max-width: 1023px) {
+  .bottom-nav {
+    display: flex;
+  }
+
+  .main:not(.fixed) {
+    overflow-x: hidden;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
   .page {
-    padding: 20px 16px 32px;
+    width: 100%;
+    max-width: 100%;
+    padding: 20px 16px 88px;
     gap: 14px;
+    overflow-x: hidden;
   }
 
   .page-title {
     font-size: 24px;
+  }
+
+  .topnav {
+    padding: 0 16px;
   }
 
   .markets-head {
@@ -3597,16 +3621,33 @@ p {
 
   .markets-head .search {
     width: 100%;
+    max-width: none;
+  }
+
+  .markets-summary-extra {
+    display: none;
   }
 
   .markets-tabs {
     margin-bottom: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    width: 100%;
+    min-height: 36px;
   }
 
   .markets-tabs .utab {
+    height: 36px;
     flex-shrink: 0;
+    padding-inline: 14px;
+  }
+
+  .markets-list {
+    margin-inline: -16px;
+    width: calc(100% + 32px);
+  }
+
+  .markets-table {
+    width: 100%;
+    table-layout: fixed;
   }
 
   .markets-table .col-wide {
@@ -3615,17 +3656,27 @@ p {
 
   .markets-table th,
   .markets-table td {
-    padding-inline: 8px;
+    padding: 12px 16px;
+    white-space: nowrap;
   }
 
   .markets-table th:first-child,
   .markets-table td:first-child {
-    padding-left: 14px;
+    width: 52%;
+  }
+
+  .markets-table th:nth-child(2),
+  .markets-table td:nth-child(2) {
+    width: 22%;
   }
 
   .markets-table th:nth-child(3),
   .markets-table td:nth-child(3) {
-    padding-right: 14px;
+    width: 26%;
+  }
+
+  .markets-table .lev-chip {
+    display: none;
   }
 
   .markets-table th:not(:first-child),
@@ -3633,20 +3684,33 @@ p {
     text-align: right;
   }
 
-  .markets-table td:first-child {
-    max-width: 46vw;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  .markets-table .asset-cell {
+    max-width: 100%;
+    min-width: 0;
   }
 
   .markets-table .asset-cell strong {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  .markets-vol-mobile {
+    display: block;
+    margin-top: 2px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+  }
+
+  .markets-change {
+    display: block;
+  }
 }
 
-@media (max-width: 1023px) {
-  .bottom-nav {
-    display: flex;
+@media (max-width: 767px) {
+  /* Shorter header label on the smallest phones. */
+  .markets-table th:nth-child(3) {
+    font-size: 11px;
   }
 }

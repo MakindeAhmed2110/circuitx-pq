@@ -22,26 +22,40 @@ const SERVER_ENV = [
   'ARBITRUM_RPC_URL',
 ];
 
+function headerValue(value: string | string[] | undefined): string | undefined {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value[0];
+  return undefined;
+}
+
 // Serves the same handlers as the Vercel functions in api/ during `vite dev`.
 function devApi(): Plugin {
   return {
     name: 'perpl-dev-api',
     apply: 'serve',
     configureServer(server) {
+      // Force real Node resolution for Privy/jose — Vite SSR transforms can break JWKS verify.
+      server.config.ssr.external = [...new Set([...(server.config.ssr.external ?? []), '@privy-io/node', 'jose'])];
+
       server.middlewares.use(async (req, res, next) => {
         const route = API_ROUTES[req.url?.split('?')[0] ?? ''];
         if (!route) return next();
         try {
           const chunks: Buffer[] = [];
           for await (const chunk of req) chunks.push(chunk as Buffer);
+          // Only forward headers the handlers need. Copying hop-by-hop headers into
+          // `Request` can corrupt Authorization under Node's fetch implementation.
           const headers = new Headers();
-          for (const [key, value] of Object.entries(req.headers)) {
-            if (typeof value === 'string') headers.set(key, value);
-          }
+          const authorization = headerValue(req.headers.authorization);
+          const contentType = headerValue(req.headers['content-type']);
+          if (authorization) headers.set('authorization', authorization);
+          if (contentType) headers.set('content-type', contentType);
+
+          const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks);
           const request = new Request(`http://localhost${req.url}`, {
             method: req.method,
             headers,
-            body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
+            body,
           });
           const handlers = await server.ssrLoadModule(route[0]);
           const response: Response = await handlers[route[1]](request);
@@ -58,12 +72,17 @@ function devApi(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  // Prefer .env over any inherited shell values so a stale PRIVY_APP_ID can't reject tokens.
   for (const key of SERVER_ENV) {
-    if (env[key]) process.env[key] ??= env[key];
+    if (env[key]) process.env[key] = env[key];
   }
 
   return {
     plugins: [react(), devApi()],
+    // Keep Privy on native Node in SSR so access-token JWKS verification matches Vercel.
+    ssr: {
+      external: ['@privy-io/node', 'jose'],
+    },
     define: {
       'import.meta.env.VITE_PRIVY_APP_ID': JSON.stringify(env.PRIVY_APP_ID ?? ''),
     },

@@ -10,7 +10,7 @@ import { formatCompactUsd, formatPercent, formatPrice } from '../lib/format';
 
 type SortKey = 'coin' | 'midPx' | 'change24h' | 'dayNtlVlm' | 'openInterestUsd' | 'funding';
 
-/** `wide` columns are dropped on phones, where only market, price and change fit. */
+/** `wide` columns are dropped below the mobile/tablet breakpoint (≤1023px). */
 const COLUMNS: { key: SortKey; label: string; wide?: boolean }[] = [
   { key: 'coin', label: 'Market' },
   { key: 'midPx', label: 'Price' },
@@ -65,9 +65,14 @@ export function MarketsPage() {
       <div className="page-head markets-head">
         <div>
           <h1 className="page-title">Markets</h1>
-          <p className="muted">
-            {markets.length} perpetual markets · {formatCompactUsd(totals.volume)} 24h volume ·{' '}
-            {formatCompactUsd(totals.oi)} open interest
+          <p className="muted markets-summary">
+            <span>
+              {markets.length} markets · {formatCompactUsd(totals.volume)} vol
+            </span>
+            <span className="markets-summary-extra">
+              {' '}
+              · {formatCompactUsd(totals.oi)} open interest
+            </span>
           </p>
         </div>
         <input
@@ -75,6 +80,7 @@ export function MarketsPage() {
           placeholder="Search markets"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          aria-label="Search markets"
         />
       </div>
 
@@ -87,7 +93,7 @@ export function MarketsPage() {
         onChange={(value) => setParams(value === 'all' ? {} : { category: value }, { replace: true })}
       />
 
-      <div className="glass-card markets-card">
+      <div className="markets-list">
         <table className="data-table markets-table">
           <thead>
             <tr>
@@ -134,7 +140,12 @@ export function MarketsPage() {
                 <td>
                   <Flash value={m.midPx}>{formatPrice(m.midPx)}</Flash>
                 </td>
-                <td className={m.change24h >= 0 ? 'up' : 'down'}>{formatPercent(m.change24h)}</td>
+                <td>
+                  <span className={`markets-change ${m.change24h >= 0 ? 'up' : 'down'}`}>
+                    {formatPercent(m.change24h)}
+                  </span>
+                  <span className="markets-vol-mobile muted">{formatCompactUsd(m.dayNtlVlm)} vol</span>
+                </td>
                 <td className="col-wide">{formatCompactUsd(m.dayNtlVlm)}</td>
                 <td className="col-wide">{formatCompactUsd(m.openInterestUsd)}</td>
                 <td className={`col-wide ${m.funding >= 0 ? 'up' : 'down'}`}>{formatPercent(m.funding * 100, 4)}</td>
