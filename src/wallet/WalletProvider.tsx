@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PrivyProvider, usePrivy, useUpdateWallet } from '@privy-io/react-auth';
+import { PrivyProvider, usePrivy, useUpdateWallet, type WalletWithMetadata } from '@privy-io/react-auth';
 import { accountPresets, OnboardStrategy, StarkZap, type WalletInterface } from 'starkzap';
 import { WalletContext, type SetupStage, type WalletState, type WalletStatus } from './context';
 import { ConnectModal } from '../components/ConnectModal';
 import { authHeaders, callApi } from '../services/api';
+import { includeValidationInFees } from '../lib/starknetFees';
 
 const PRIVY_APP_ID = import.meta.env.VITE_PRIVY_APP_ID;
 export const STARKNET_NETWORK = import.meta.env.VITE_STARKNET_NETWORK ?? 'mainnet';
@@ -25,6 +26,26 @@ interface AccountResponse {
   needsSigner: string[];
 }
 
+const RATE_LIMIT_RETRIES = 3;
+const RATE_LIMIT_BACKOFF_MS = 4_000;
+
+function isRateLimited(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /too many requests|rate limit|429/i.test(message);
+}
+
+/** Privy rate-limits bursts of wallet calls; back off instead of failing setup outright. */
+async function withBackoff<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt >= RATE_LIMIT_RETRIES || !isRateLimited(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_BACKOFF_MS * 2 ** attempt));
+    }
+  }
+}
+
 function StarknetWalletBridge({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, logout, getAccessToken } = usePrivy();
   const { updateWallet } = useUpdateWallet();
@@ -33,7 +54,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
   const userId = user?.id;
   const evmAddress =
     user?.linkedAccounts.find(
-      (account) =>
+      (account): account is WalletWithMetadata =>
         account.type === 'wallet' && account.chainType === 'ethereum' && account.walletClientType !== 'privy',
     )?.address ?? null;
   const [connectedUser, setConnectedUser] = useState<string | null>(() => localStorage.getItem(CONNECTED_KEY));
@@ -70,10 +91,13 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
     (async () => {
       try {
         setStage('accounts');
-        const account = await callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken);
+        const account = await withBackoff(() => callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken));
         if (cancelled) return;
         for (const walletId of account.needsSigner) {
-          await updateWalletRef.current(walletId, { additional_signers: [{ signer_id: account.signerId }] });
+          await withBackoff(() =>
+            updateWalletRef.current(walletId, { additional_signers: [{ signer_id: account.signerId }] }),
+          );
+          if (cancelled) return;
         }
         if (cancelled) return;
         setTradingAddress(account.trading.address);
@@ -99,6 +123,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
             `Derived account ${result.wallet.address} does not match Privy address ${account.wallet.address}`,
           );
         }
+        includeValidationInFees(result.wallet);
         setWallet(result.wallet);
         setDeployed(result.deployed);
         setStage('done');

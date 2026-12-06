@@ -36,4 +36,30 @@ export async function prepareAccount(wallet: WalletInterface, plan: GasPlan, onS
   await wallet.ensureReady({ deploy: 'if_needed', feeMode: plan.feeMode });
 }
 
+/**
+ * starknet.js estimates invoke fees with `skipValidate: true`, so the L2 gas bound leaves out the
+ * account's `__validate__` and the Argent account then fails validation with "Out of gas".
+ * Self-paid invokes are re-estimated with validation and given headroom on L2 gas.
+ */
+export function includeValidationInFees(wallet: WalletInterface) {
+  const account = wallet.getAccount();
+  const execute = account.execute.bind(account);
+  const patched: typeof account.execute = async (calls, details = {}) => {
+    if (details.resourceBounds) return execute(calls, details);
+    const { resourceBounds } = await account.estimateInvokeFee(calls, { ...details, skipValidate: false });
+    const l2 = resourceBounds.l2_gas;
+    return execute(calls, {
+      ...details,
+      resourceBounds: {
+        ...resourceBounds,
+        l2_gas: { ...l2, max_amount: (l2.max_amount * L2_GAS_HEADROOM_NUM) / L2_GAS_HEADROOM_DEN },
+      },
+    });
+  };
+  account.execute = patched;
+}
+
+const L2_GAS_HEADROOM_NUM = 3n;
+const L2_GAS_HEADROOM_DEN = 2n;
+
 export const NO_GAS_MESSAGE = `Add at least ${STRK_GAS_RESERVE} STRK or ${USDC_GAS_RESERVE} USDC for network fees`;
