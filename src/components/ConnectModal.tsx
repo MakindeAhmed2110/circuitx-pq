@@ -1,0 +1,300 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { useLogin, useLoginWithEmail, usePrivy } from '@privy-io/react-auth';
+import { useWallet, type SetupStage } from '../wallet/context';
+import { shorten } from '../lib/format';
+
+type View = 'choose' | 'code' | 'setup';
+
+const STEPS: { stage: SetupStage; label: string }[] = [
+  { stage: 'accounts', label: 'Creating your accounts' },
+  { stage: 'starknet', label: 'Linking your Starknet account' },
+  { stage: 'done', label: 'Ready to trade' },
+];
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CLOSE_AFTER_READY_MS = 1100;
+
+function errorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/^Error:\s*/, '');
+}
+
+function Steps() {
+  const { stage, status, error, retry, address } = useWallet();
+  const activeIndex = status === 'ready' ? STEPS.length : STEPS.findIndex((s) => s.stage === stage);
+
+  return (
+    <div className="connect-steps">
+      {STEPS.map((step, i) => {
+        const state = i < activeIndex ? 'done' : i === activeIndex ? (error ? 'failed' : 'active') : 'todo';
+        return (
+          <motion.div
+            key={step.stage}
+            className={`connect-step ${state}`}
+            initial={{ opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: i * 0.08 }}
+          >
+            <span className="connect-step-icon">
+              {state === 'done' ? '✓' : state === 'failed' ? '!' : state === 'active' ? <span className="spinner" /> : ''}
+            </span>
+            <span>{step.label}</span>
+          </motion.div>
+        );
+      })}
+      {status === 'ready' && address && (
+        <motion.p className="connect-note" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+          Starknet account {shorten(address, 8, 6)}
+        </motion.p>
+      )}
+      {error && (
+        <motion.div className="connect-error" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+          <span>{error}</span>
+          <button className="btn-connect" onClick={retry}>
+            Try again
+          </button>
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+export function ConnectModal({
+  open,
+  onClose,
+  onAuthenticated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onAuthenticated: () => void;
+}) {
+  const { authenticated, user } = usePrivy();
+  const { status, logout } = useWallet();
+  const { sendCode, loginWithCode } = useLoginWithEmail();
+  const { login: openWalletLogin } = useLogin();
+  const [view, setView] = useState<View>('choose');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const wasAuthenticated = useRef(authenticated);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    if (status === 'connecting') {
+      setView('setup');
+      return;
+    }
+    setView('choose');
+    // A leftover Privy session must not skip the login choice; drop it so the user signs in again.
+    if (authenticated) void logout();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    const justLoggedIn = authenticated && !wasAuthenticated.current;
+    wasAuthenticated.current = authenticated;
+    if (open && justLoggedIn) {
+      setView('setup');
+      onAuthenticated();
+    }
+  }, [open, authenticated, onAuthenticated]);
+
+  const loginLabel =
+    user?.email?.address ?? (user?.wallet?.address ? shorten(user.wallet.address, 6, 4) : null);
+
+  useEffect(() => {
+    if (!open || view !== 'setup' || status !== 'ready') return;
+    const timer = window.setTimeout(onClose, CLOSE_AFTER_READY_MS);
+    return () => window.clearTimeout(timer);
+  }, [open, view, status, onClose]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  const submitEmail = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!EMAIL.test(email.trim())) return setError('Enter a valid email address');
+    setBusy(true);
+    setError(null);
+    try {
+      await sendCode({ email: email.trim() });
+      setCode('');
+      setView('code');
+      window.setTimeout(() => codeInput.current?.focus(), 50);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitCode = async (value: string) => {
+    if (value.length !== 6) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await loginWithCode({ code: value });
+    } catch (err) {
+      setError(errorText(err));
+      setCode('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title = view === 'setup' ? 'Setting up' : view === 'code' ? 'Check your email' : 'Connect to CircuitX';
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="modal-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+        >
+          <motion.div
+            className="modal connect-modal"
+            role="dialog"
+            aria-modal="true"
+            initial={{ opacity: 0, y: 18, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+          >
+            <div className="modal-glow" />
+            <button className="modal-close" onClick={onClose} aria-label="Close">
+              ×
+            </button>
+            <div className="connect-brand">
+              <img src="/favicon-512.png" alt="" />
+            </div>
+            <h2 className="modal-title">{title}</h2>
+
+            <AnimatePresence mode="wait" initial={false}>
+              {view === 'choose' && (
+                <motion.div
+                  key="choose"
+                  className="connect-body"
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                >
+                  <p className="modal-sub">Trade perpetuals with your Starknet balance. One account, no bridging.</p>
+                  <form onSubmit={submitEmail} className="connect-form">
+                    <input
+                      className="connect-input"
+                      type="email"
+                      placeholder="you@email.com"
+                      autoFocus
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                    <button className="btn-place" disabled={busy}>
+                      {busy ? <span className="spinner dark" /> : 'Continue with email'}
+                    </button>
+                  </form>
+                  <div className="connect-divider">
+                    <span>or</span>
+                  </div>
+                  <button
+                    className="connect-option"
+                    onClick={() => {
+                      setError(null);
+                      openWalletLogin({ loginMethods: ['wallet'] });
+                    }}
+                  >
+                    <span className="connect-option-icon">◆</span>
+                    <span className="connect-option-text">
+                      <strong>EVM wallet</strong>
+                      <span className="muted">MetaMask, Rabby, Coinbase, WalletConnect</span>
+                    </span>
+                    <span className="muted">→</span>
+                  </button>
+                </motion.div>
+              )}
+
+              {view === 'code' && (
+                <motion.div
+                  key="code"
+                  className="connect-body"
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                >
+                  <p className="modal-sub">
+                    Enter the 6-digit code sent to <strong>{email}</strong>
+                  </p>
+                  <div className="otp" onClick={() => codeInput.current?.focus()}>
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <span key={i} className={`otp-cell ${i === code.length ? 'current' : ''} ${code[i] ? 'filled' : ''}`}>
+                        {code[i] ?? ''}
+                      </span>
+                    ))}
+                    <input
+                      ref={codeInput}
+                      className="otp-input"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={code}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const next = event.target.value.replace(/\D/g, '').slice(0, 6);
+                        setCode(next);
+                        if (next.length === 6) void submitCode(next);
+                      }}
+                    />
+                  </div>
+                  {busy && <div className="connect-note"><span className="spinner" /> Verifying</div>}
+                  <button className="link-btn" onClick={() => setView('choose')}>
+                    Use a different email
+                  </button>
+                </motion.div>
+              )}
+
+              {view === 'setup' && (
+                <motion.div
+                  key="setup"
+                  className="connect-body"
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                >
+                  {loginLabel && (
+                    <p className="modal-sub">
+                      Generating your Starknet and trading accounts, linked to <strong>{loginLabel}</strong>. Log in
+                      the same way next time to get the same accounts.
+                    </p>
+                  )}
+                  <Steps />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <AnimatePresence>
+              {error && (
+                <motion.p className="connect-error-text" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  {error}
+                </motion.p>
+              )}
+            </AnimatePresence>
+
+            <p className="modal-foot">Secured by Privy</p>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}

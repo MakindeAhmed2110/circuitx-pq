@@ -1,0 +1,268 @@
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { AnimatePresence, motion } from 'motion/react';
+import { Tabs } from '../Tabs';
+import { toast } from '../Toaster';
+import { CoinIcon } from '../CoinIcon';
+import { useAccount } from '../../hooks/useAccount';
+import { useMarkets } from '../../markets/context';
+import { useWallet } from '../../wallet/context';
+import { cancelOrder, closePosition } from '../../services/exchange';
+import { formatDateTime, formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
+
+type View = 'positions' | 'orders' | 'fills' | 'balances';
+
+function Empty({ children }: { children: ReactNode }) {
+  return (
+    <div className="table-empty">
+      {typeof children === 'string' ? <span className="t-b2 muted">{children}</span> : children}
+    </div>
+  );
+}
+
+export function AccountPanel() {
+  const [view, setView] = useState<View>('positions');
+  const { status, login, accessToken } = useWallet();
+  const account = useAccount();
+  const { byCoin } = useMarkets();
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const run = async (key: string, task: () => Promise<unknown>, success: string) => {
+    setBusy(key);
+    try {
+      await task();
+      toast('success', success);
+      account.refresh();
+    } catch (error) {
+      toast('error', 'Request failed', error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const tabs = [
+    { value: 'positions', label: `Positions${account.positions.length ? ` (${account.positions.length})` : ''}` },
+    { value: 'orders', label: `Open orders${account.openOrders.length ? ` (${account.openOrders.length})` : ''}` },
+    { value: 'balances', label: 'Balances' },
+    { value: 'fills', label: 'Trade history' },
+  ] as const;
+
+  let body;
+  if (status === 'signed-out') {
+    body = (
+      <Empty>
+        <span className="t-b2 muted">Connect your wallet to see positions</span>
+        <button className="t-h4 aqua-link" onClick={login}>
+          Connect wallet →
+        </button>
+      </Empty>
+    );
+  } else if (view === 'positions') {
+    body = account.positions.length ? (
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Size</th>
+            <th>Value</th>
+            <th>Entry price</th>
+            <th>Mark price</th>
+            <th>Unrealized P&amp;L</th>
+            <th>Liq. price</th>
+            <th>Margin</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <AnimatePresence initial={false}>
+            {account.positions.map((p) => {
+              const market = byCoin.get(p.coin);
+              return (
+                <motion.tr key={p.coin} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <td>
+                    <span className="asset-cell">
+                      <CoinIcon coin={p.coin} size={16} />
+                      <Link to={`/trade/${p.coin}-USD`}>{p.coin}</Link>
+                      <span className={`lev-chip ${p.size > 0 ? 'up' : 'down'}`}>
+                        {p.leverage}x {p.size > 0 ? 'Long' : 'Short'}
+                      </span>
+                    </span>
+                  </td>
+                  <td className={p.size > 0 ? 'up' : 'down'}>
+                    {formatSize(Math.abs(p.size))} {p.coin}
+                  </td>
+                  <td>{formatUsd(p.positionValue)}</td>
+                  <td>{formatPrice(p.entryPx)}</td>
+                  <td>{formatPrice(market?.markPx)}</td>
+                  <td className={p.unrealizedPnl >= 0 ? 'up' : 'down'}>
+                    {formatUsd(p.unrealizedPnl)} ({formatPercent(p.returnOnEquity)})
+                  </td>
+                  <td>{p.liquidationPx ? formatPrice(p.liquidationPx) : '—'}</td>
+                  <td>
+                    {formatUsd(p.marginUsed)} <span className="muted">{p.leverageType}</span>
+                  </td>
+                  <td>
+                    <button
+                      className="row-btn"
+                      disabled={!market || busy === p.coin}
+                      onClick={() =>
+                        market && void run(p.coin, () => closePosition(market, p.size, accessToken), `Closed ${p.coin}`)
+                      }
+                    >
+                      {busy === p.coin ? 'Closing…' : 'Market close'}
+                    </button>
+                  </td>
+                </motion.tr>
+              );
+            })}
+          </AnimatePresence>
+        </tbody>
+      </table>
+    ) : (
+      <Empty>No open positions</Empty>
+    );
+  } else if (view === 'orders') {
+    body = account.openOrders.length ? (
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Asset</th>
+            <th>Type</th>
+            <th>Side</th>
+            <th>Price</th>
+            <th>Size</th>
+            <th>Trigger</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {account.openOrders.map((o) => {
+            const market = byCoin.get(o.coin);
+            const key = `order-${o.oid}`;
+            return (
+              <tr key={o.oid}>
+                <td className="muted">{formatDateTime(o.timestamp)}</td>
+                <td>{o.coin}</td>
+                <td>
+                  {o.orderType}
+                  {o.reduceOnly && <span className="muted"> · reduce</span>}
+                </td>
+                <td className={o.side === 'B' ? 'up' : 'down'}>{o.side === 'B' ? 'Buy' : 'Sell'}</td>
+                <td>{o.orderType.includes('Market') ? 'Market' : formatPrice(o.limitPx)}</td>
+                <td>
+                  {formatSize(o.sz)} / {formatSize(o.origSz)}
+                </td>
+                <td>{o.isTrigger ? `${o.triggerCondition}` : '—'}</td>
+                <td>
+                  <button
+                    className="row-btn"
+                    disabled={!market || busy === key}
+                    onClick={() =>
+                      market && void run(key, () => cancelOrder(market.index, o.oid, accessToken), 'Order cancelled')
+                    }
+                  >
+                    {busy === key ? 'Cancelling…' : 'Cancel'}
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    ) : (
+      <Empty>No open orders</Empty>
+    );
+  } else if (view === 'fills') {
+    body = account.fills.length ? (
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Asset</th>
+            <th>Direction</th>
+            <th>Price</th>
+            <th>Size</th>
+            <th>Value</th>
+            <th>Fee</th>
+            <th>Closed P&amp;L</th>
+          </tr>
+        </thead>
+        <tbody>
+          {account.fills.map((f) => (
+            <tr key={`${f.tid}-${f.oid}`}>
+              <td className="muted">{formatDateTime(f.time)}</td>
+              <td>{f.coin}</td>
+              <td className={f.side === 'B' ? 'up' : 'down'}>{f.dir}</td>
+              <td>{formatPrice(f.px)}</td>
+              <td>{formatSize(f.sz)}</td>
+              <td>{formatUsd(num(f.px) * num(f.sz))}</td>
+              <td className="muted">{formatUsd(f.fee, 4)}</td>
+              <td className={num(f.closedPnl) >= 0 ? 'up' : 'down'}>
+                {num(f.closedPnl) ? formatUsd(f.closedPnl) : '—'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ) : (
+      <Empty>No trades yet</Empty>
+    );
+  } else {
+    body = (
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Total</th>
+            <th>Available</th>
+            <th>In use</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>
+              <span className="asset-cell">
+                <CoinIcon coin="USDC" size={16} /> USDC (perps margin)
+              </span>
+            </td>
+            <td>{formatUsd(account.accountValue)}</td>
+            <td>{formatUsd(account.withdrawable)}</td>
+            <td>{formatUsd(account.marginUsed)}</td>
+            <td>
+              <Link className="row-btn" to="/portfolio">
+                Deposit / withdraw
+              </Link>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    );
+  }
+
+  return (
+    <section className="account-panel">
+      <div className="account-panel-head">
+        <Tabs id="account" className="account-tabs" fill={false} tabs={tabs} value={view} onChange={setView} />
+        <span className="panel-meta">
+          <span className="t-b2 muted">Equity</span>
+          <span className="t-h4">{formatUsd(account.accountValue)}</span>
+        </span>
+      </div>
+      <div className="table-wrap">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={view + status}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.15 }}
+          >
+            {body}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </section>
+  );
+}

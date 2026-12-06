@@ -1,0 +1,249 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  CandlestickSeries,
+  ColorType,
+  CrosshairMode,
+  HistogramSeries,
+  LineSeries,
+  LineStyle,
+  createChart,
+  type IChartApi,
+  type ISeriesApi,
+  type UTCTimestamp,
+} from 'lightweight-charts';
+import tagNotch from '../../assets/icons/tag-notch.svg';
+import { Tabs } from '../Tabs';
+import { useCandles, type Candle, type CandleInterval } from '../../hooks/useMarketData';
+import { MAX_PRICE_DECIMALS } from '../../lib/hyperliquid';
+import { formatPercent, formatPrice } from '../../lib/format';
+
+type ChartKind = 'candles' | 'line';
+
+const INTERVALS: CandleInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
+const UP = '#26a69a';
+const DOWN = '#ef5350';
+const GRID = 'rgba(129, 139, 166, 0.2)';
+const BAR_SPACING = 9;
+const VISIBLE_BARS = 110;
+const RIGHT_OFFSET = 6;
+
+function toBar(c: Candle) {
+  return { time: (c.time / 1000) as UTCTimestamp, open: c.open, high: c.high, low: c.low, close: c.close };
+}
+
+function toLine(c: Candle) {
+  return { time: (c.time / 1000) as UTCTimestamp, value: c.close };
+}
+
+function toVolume(c: Candle) {
+  return {
+    time: (c.time / 1000) as UTCTimestamp,
+    value: c.volume,
+    color: c.close >= c.open ? 'rgba(38, 166, 154, 0.35)' : 'rgba(239, 83, 80, 0.35)',
+  };
+}
+
+function useUtcClock(): string {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return new Date(now).toISOString().slice(11, 19);
+}
+
+function ChartTag({ parts }: { parts: string[] }) {
+  return (
+    <div className="chart-tag">
+      <img src={tagNotch} alt="" className="chart-tag-notch" />
+      {parts.map((part, i) => (
+        <span key={part} className="chart-tag-part">
+          {i > 0 && <span className="chart-tag-dot" />}
+          {part}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Legend({ candle }: { candle: Candle | null }) {
+  if (!candle) return null;
+  const change = candle.open ? ((candle.close - candle.open) / candle.open) * 100 : 0;
+  const tone = candle.close >= candle.open ? 'up' : 'down';
+  return (
+    <div className="chart-legend">
+      {(
+        [
+          ['O', candle.open],
+          ['H', candle.high],
+          ['L', candle.low],
+          ['C', candle.close],
+        ] as const
+      ).map(([label, value]) => (
+        <span key={label}>
+          <span className="muted">{label}</span> <span className={tone}>{formatPrice(value)}</span>
+        </span>
+      ))}
+      <span className={tone}>{formatPercent(change)}</span>
+    </div>
+  );
+}
+
+export function PriceChart({ coin, szDecimals }: { coin: string; szDecimals: number }) {
+  const [interval, setTimeframe] = useState<CandleInterval>('15m');
+  const [kind, setKind] = useState<ChartKind>('candles');
+  const [hovered, setHovered] = useState<Candle | null>(null);
+  const { history, latest } = useCandles(coin, interval);
+  const container = useRef<HTMLDivElement>(null);
+  const chart = useRef<IChartApi | null>(null);
+  const candles = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const line = useRef<ISeriesApi<'Line'> | null>(null);
+  const volume = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const byTime = useRef(new Map<number, Candle>());
+  const clock = useUtcClock();
+
+  useEffect(() => {
+    if (!container.current) return;
+    const instance = createChart(container.current, {
+      autoSize: true,
+      layout: {
+        background: { type: ColorType.Solid, color: 'transparent' },
+        textColor: '#eeeeee',
+        fontFamily: 'Roboto, system-ui, sans-serif',
+        fontSize: 10,
+        attributionLogo: false,
+      },
+      grid: { vertLines: { color: GRID }, horzLines: { color: GRID } },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: 'rgba(148, 250, 238, 0.35)', labelBackgroundColor: '#13ddc5' },
+        horzLine: { color: 'rgba(148, 250, 238, 0.35)', labelBackgroundColor: '#13ddc5' },
+      },
+      rightPriceScale: { borderColor: GRID, scaleMargins: { top: 0.12, bottom: 0.22 } },
+      timeScale: {
+        borderColor: GRID,
+        timeVisible: true,
+        secondsVisible: false,
+        barSpacing: BAR_SPACING,
+        minBarSpacing: 2,
+        rightOffset: RIGHT_OFFSET,
+      },
+    });
+    candles.current = instance.addSeries(CandlestickSeries, {
+      upColor: UP,
+      downColor: DOWN,
+      borderUpColor: UP,
+      borderDownColor: DOWN,
+      wickUpColor: UP,
+      wickDownColor: DOWN,
+      priceLineColor: '#13ddc5',
+      priceLineStyle: LineStyle.Dotted,
+    });
+    line.current = instance.addSeries(LineSeries, {
+      color: '#13ddc5',
+      lineWidth: 2,
+      visible: false,
+      priceLineColor: '#13ddc5',
+      priceLineStyle: LineStyle.Dotted,
+    });
+    volume.current = instance.addSeries(HistogramSeries, {
+      priceScaleId: '',
+      priceFormat: { type: 'volume' },
+      lastValueVisible: false,
+      priceLineVisible: false,
+    });
+    volume.current.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+    instance.subscribeCrosshairMove((param) => {
+      setHovered(param.time != null ? (byTime.current.get(Number(param.time)) ?? null) : null);
+    });
+    chart.current = instance;
+    return () => {
+      instance.remove();
+      chart.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    candles.current?.applyOptions({ visible: kind === 'candles' });
+    line.current?.applyOptions({ visible: kind === 'line' });
+  }, [kind]);
+
+  useEffect(() => {
+    const precision = Math.min(6, Math.max(0, MAX_PRICE_DECIMALS - szDecimals));
+    const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision };
+    candles.current?.applyOptions({ priceFormat });
+    line.current?.applyOptions({ priceFormat });
+  }, [szDecimals]);
+
+  useEffect(() => {
+    if (!history) return;
+    byTime.current = new Map(history.map((c) => [c.time / 1000, c]));
+    candles.current?.setData(history.map(toBar));
+    line.current?.setData(history.map(toLine));
+    volume.current?.setData(history.map(toVolume));
+    const count = history.length;
+    if (count) {
+      chart.current?.timeScale().setVisibleLogicalRange({
+        from: Math.max(0, count - VISIBLE_BARS),
+        to: count - 1 + RIGHT_OFFSET,
+      });
+    }
+  }, [history]);
+
+  useEffect(() => {
+    if (!latest || !history) return;
+    byTime.current.set(latest.time / 1000, latest);
+    try {
+      candles.current?.update(toBar(latest));
+      line.current?.update(toLine(latest));
+      volume.current?.update(toVolume(latest));
+    } catch {
+      // Out-of-order updates can arrive while switching interval; the next snapshot corrects them.
+    }
+  }, [latest, history]);
+
+  const status = !history ? 'Loading chart…' : history.length === 0 ? 'No candles yet' : null;
+
+  return (
+    <div className="chart-panel">
+      <ChartTag parts={[`${coin}-USD`, interval, 'hyperliquid']} />
+      <div className="chart-box">
+        <div className="chart-top">
+          <Tabs
+            id="chart-kind"
+            className="chart-tabs"
+            tabs={[
+              { value: 'candles', label: 'Candles' },
+              { value: 'line', label: 'Line chart' },
+            ]}
+            value={kind}
+            onChange={setKind}
+          />
+          <Legend candle={hovered ?? latest ?? history?.at(-1) ?? null} />
+        </div>
+        <div className="chart-canvas" ref={container} />
+        {status && (
+          <div className="chart-status">
+            <span className="t-b2 muted pulse">{status}</span>
+          </div>
+        )}
+        <div className="chart-bottom">
+          <div className="chart-intervals">
+            {INTERVALS.map((value) => (
+              <button
+                key={value}
+                className={value === interval ? 'interval active' : 'interval'}
+                onClick={() => setTimeframe(value)}
+              >
+                {value === '1d' ? '1D' : value}
+              </button>
+            ))}
+          </div>
+          <span className="chart-clock">
+            {clock} <span className="chart-utc">(UTC)</span>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

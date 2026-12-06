@@ -1,0 +1,123 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { motion } from 'motion/react';
+import { useMarkets, type Market } from '../markets/context';
+import { CoinIcon } from '../components/CoinIcon';
+import { Flash } from '../components/Flash';
+import { coinToMarket } from '../lib/hyperliquid';
+import { formatCompactUsd, formatPercent, formatPrice } from '../lib/format';
+
+type SortKey = 'coin' | 'midPx' | 'change24h' | 'dayNtlVlm' | 'openInterestUsd' | 'funding';
+
+const COLUMNS: { key: SortKey; label: string }[] = [
+  { key: 'coin', label: 'Market' },
+  { key: 'midPx', label: 'Price' },
+  { key: 'change24h', label: '24h change' },
+  { key: 'dayNtlVlm', label: '24h volume' },
+  { key: 'openInterestUsd', label: 'Open interest' },
+  { key: 'funding', label: 'Funding (1h)' },
+];
+
+export function MarketsPage() {
+  const { markets, loading } = useMarkets();
+  const navigate = useNavigate();
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'dayNtlVlm', desc: true });
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = markets.filter((m) => m.coin.toLowerCase().includes(q));
+    const dir = sort.desc ? -1 : 1;
+    return filtered.sort((a: Market, b: Market) =>
+      sort.key === 'coin' ? a.coin.localeCompare(b.coin) * dir : (a[sort.key] - b[sort.key]) * dir,
+    );
+  }, [markets, query, sort]);
+
+  const totals = useMemo(
+    () => ({
+      volume: markets.reduce((sum, m) => sum + m.dayNtlVlm, 0),
+      oi: markets.reduce((sum, m) => sum + m.openInterestUsd, 0),
+    }),
+    [markets],
+  );
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Markets</h1>
+          <p className="muted">
+            {markets.length} perpetual markets · {formatCompactUsd(totals.volume)} 24h volume ·{' '}
+            {formatCompactUsd(totals.oi)} open interest
+          </p>
+        </div>
+        <input
+          className="search"
+          placeholder="Search markets"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </div>
+
+      <div className="glass-card">
+        <table className="data-table markets-table">
+          <thead>
+            <tr>
+              {COLUMNS.map((col) => (
+                <th
+                  key={col.key}
+                  className={sort.key === col.key ? 'sortable active' : 'sortable'}
+                  onClick={() =>
+                    setSort((s) => ({ key: col.key, desc: s.key === col.key ? !s.desc : col.key !== 'coin' }))
+                  }
+                >
+                  {col.label}
+                  {sort.key === col.key && <span className="sort-arrow">{sort.desc ? '↓' : '↑'}</span>}
+                </th>
+              ))}
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {loading &&
+              Array.from({ length: 12 }, (_, i) => (
+                <tr key={i}>
+                  <td colSpan={7}>
+                    <div className="shimmer row-skeleton" />
+                  </td>
+                </tr>
+              ))}
+            {rows.map((m, i) => (
+              <motion.tr
+                key={m.coin}
+                className="clickable"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: Math.min(i, 20) * 0.015 }}
+                onClick={() => navigate(`/trade/${coinToMarket(m.coin)}`)}
+              >
+                <td>
+                  <span className="asset-cell">
+                    <CoinIcon coin={m.coin} size={22} />
+                    <strong>{m.coin}-USD</strong>
+                    <span className="lev-chip">{m.maxLeverage}x</span>
+                  </span>
+                </td>
+                <td>
+                  <Flash value={m.midPx}>{formatPrice(m.midPx)}</Flash>
+                </td>
+                <td className={m.change24h >= 0 ? 'up' : 'down'}>{formatPercent(m.change24h)}</td>
+                <td>{formatCompactUsd(m.dayNtlVlm)}</td>
+                <td>{formatCompactUsd(m.openInterestUsd)}</td>
+                <td className={m.funding >= 0 ? 'up' : 'down'}>{formatPercent(m.funding * 100, 4)}</td>
+                <td>
+                  <span className="row-btn">Trade</span>
+                </td>
+              </motion.tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

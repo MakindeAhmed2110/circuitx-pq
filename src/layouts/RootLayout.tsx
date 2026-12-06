@@ -1,0 +1,79 @@
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { motion } from 'motion/react';
+import { ConnectButton } from '../components/ConnectButton';
+import { Toaster } from '../components/Toaster';
+import { useMarkets } from '../markets/context';
+
+const NAV = [
+  { to: '/trade', label: 'Perps' },
+  { to: '/markets', label: 'Markets' },
+  { to: '/portfolio', label: 'Portfolio' },
+];
+
+function Footer() {
+  const { error, loading } = useMarkets();
+  const online = !error && !loading;
+  return (
+    <footer className="footer">
+      <span className={online ? 'status-badge' : 'status-badge offline'}>
+        <span className="status-dot" />
+        <span className="t-b3">{online ? 'online' : loading ? 'syncing' : 'offline'}</span>
+      </span>
+      <span className="footer-links">
+        <Link to="/markets" className="t-b3 muted">
+          Markets
+        </Link>
+        <Link to="/portfolio" className="t-b3 muted">
+          Portfolio
+        </Link>
+        <span className="t-b2 muted">Powered by CircuitX v1.0</span>
+      </span>
+    </footer>
+  );
+}
+
+export function RootLayout() {
+  const { pathname } = useLocation();
+  const section = pathname.split('/')[1] ?? '';
+
+  return (
+    <div className="layout">
+      <header className="topnav">
+        <div className="topnav-start">
+          <Link to="/" className="brand" aria-label="CircuitX home">
+            <img src="/favicon-512.png" alt="" className="brand-mark" />
+            <span className="brand-name">CircuitX</span>
+          </Link>
+          <nav className="nav">
+            {NAV.map(({ to, label }) => (
+              <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'nav-link t-b2 active' : 'nav-link t-b2')}>
+                {({ isActive }) => (
+                  <>
+                    {label}
+                    {isActive && (
+                      <motion.span layoutId="nav-underline" className="nav-underline" transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} />
+                    )}
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+        </div>
+        <div className="topnav-end">
+          <ConnectButton />
+        </div>
+      </header>
+      <motion.main
+        key={section}
+        className={section === 'trade' || section === '' ? 'main fixed' : 'main'}
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <Outlet />
+      </motion.main>
+      <Footer />
+      <Toaster />
+    </div>
+  );
+}
