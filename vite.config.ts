@@ -34,8 +34,10 @@ function devApi(): Plugin {
     name: 'perpl-dev-api',
     apply: 'serve',
     configureServer(server) {
-      // Force real Node resolution for Privy/jose — Vite SSR transforms can break JWKS verify.
-      server.config.ssr.external = [...new Set([...(server.config.ssr.external ?? []), '@privy-io/node', 'jose'])];
+      // Force real Node resolution for Privy — Vite SSR transforms can break JWKS verify.
+      const existing = server.config.ssr.external;
+      const prev = Array.isArray(existing) ? existing : [];
+      server.config.ssr.external = [...new Set([...prev, '@privy-io/node'])];
 
       server.middlewares.use(async (req, res, next) => {
         const route = API_ROUTES[req.url?.split('?')[0] ?? ''];
@@ -81,7 +83,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), devApi()],
     // Keep Privy on native Node in SSR so access-token JWKS verification matches Vercel.
     ssr: {
-      external: ['@privy-io/node', 'jose'],
+      external: ['@privy-io/node'],
     },
     define: {
       'import.meta.env.VITE_PRIVY_APP_ID': JSON.stringify(env.PRIVY_APP_ID ?? ''),
