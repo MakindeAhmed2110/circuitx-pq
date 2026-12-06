@@ -3,12 +3,14 @@ import { Link } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { useWallet } from '../wallet/context';
 import { useAccount } from '../hooks/useAccount';
+import { useStarknetBalances } from '../hooks/useStarknetBalances';
 import { formatUsd, shorten } from '../lib/format';
 import { CopyButton } from './CopyButton';
 
 export function ConnectButton() {
-  const { status, address, tradingAddress, login, logout } = useWallet();
+  const { status, address, tradingAddress, wallet, login, logout } = useWallet();
   const { accountValue } = useAccount();
+  const starknet = useStarknetBalances(wallet);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -36,7 +38,9 @@ export function ConnectButton() {
         <div className="account-menu" ref={ref}>
           <button className="account-pill" onClick={() => setOpen((v) => !v)}>
             <span className="account-dot" />
-            <span className="account-value">{formatUsd(accountValue)}</span>
+            <span className="account-value" title="Starknet wallet + trading account">
+              {formatUsd(accountValue + starknet.totalUsd)}
+            </span>
             <span className="account-address">{address && shorten(address)}</span>
           </button>
           <AnimatePresence>
@@ -49,13 +53,13 @@ export function ConnectButton() {
                 transition={{ duration: 0.16, ease: 'easeOut' }}
               >
                 <div className="dropdown-row">
-                  <span className="muted">Starknet account</span>
+                  <span className="muted">Starknet wallet · {formatUsd(starknet.totalUsd)}</span>
                   <span className="mono">
                     {address && shorten(address, 8, 6)} {address && <CopyButton value={address} />}
                   </span>
                 </div>
                 <div className="dropdown-row">
-                  <span className="muted">Trading account</span>
+                  <span className="muted">Trading account · {formatUsd(accountValue)}</span>
                   <span className="mono">
                     {tradingAddress && shorten(tradingAddress, 8, 6)}{' '}
                     {tradingAddress && <CopyButton value={tradingAddress} />}

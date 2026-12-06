@@ -99,7 +99,7 @@ export function MarketsPage() {
                 <td>
                   <span className="asset-cell">
                     <CoinIcon coin={m.coin} size={22} />
-                    <strong>{m.coin}-USD</strong>
+                    <strong>{m.symbol}-USD</strong>
                     <span className="lev-chip">{m.maxLeverage}x</span>
                   </span>
                 </td>

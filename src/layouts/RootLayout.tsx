@@ -3,7 +3,6 @@ import { motion } from 'motion/react';
 import { ConnectButton } from '../components/ConnectButton';
 import { Toaster } from '../components/Toaster';
 import { useMarkets } from '../markets/context';
-
 const NAV = [
   { to: '/trade', label: 'Perps' },
   { to: '/markets', label: 'Markets' },

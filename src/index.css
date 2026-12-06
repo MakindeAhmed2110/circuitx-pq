@@ -752,25 +752,6 @@ p {
   background: rgba(246, 60, 107, 0.12);
 }
 
-.market-picker {
-  position: absolute;
-  top: calc(100% + 10px);
-  left: 0;
-  width: 300px;
-  max-height: 440px;
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  border-radius: 4px;
-  background: rgba(10, 12, 16, 0.95);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.13),
-    0 16px 40px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(24px);
-  transform-origin: top left;
-}
-
-.picker-search,
 .search {
   padding: 9px 12px;
   background: var(--glass);
@@ -783,54 +764,301 @@ p {
   transition: box-shadow 0.2s;
 }
 
-.picker-search {
-  margin: 0 0 6px;
-}
-
-.picker-search:focus,
 .search:focus {
   box-shadow: inset 0 0 0 1px rgba(19, 221, 197, 0.6);
 }
 
-.picker-list {
-  overflow-y: auto;
-  scrollbar-width: thin;
+.market-selector {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  width: min(722px, calc(100vw - 32px));
+  max-height: min(620px, calc(100vh - 140px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px;
+  background: rgba(8, 9, 11, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(41px);
+  -webkit-backdrop-filter: blur(41px);
+  transform-origin: top left;
 }
 
-.picker-row {
+.ms-search,
+.ms-tabs,
+.ms-head {
+  flex-shrink: 0;
+}
+
+.ms-search {
   display: flex;
   align-items: center;
   gap: 10px;
-  width: 100%;
   padding: 8px 10px;
-  border-radius: 2px;
-  text-align: left;
-  transition: background 0.15s;
-}
-
-.picker-row:hover {
   background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  transition:
+    border-color 0.2s,
+    background 0.2s;
 }
 
-.picker-row.active {
-  background: rgba(255, 255, 255, 0.1);
+.ms-search:focus-within {
+  border-color: rgba(19, 221, 197, 0.6);
+  background: rgba(255, 255, 255, 0.07);
 }
 
-.picker-name {
+.ms-search input {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
 }
 
-.picker-price {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+.ms-search input::placeholder {
+  color: rgba(255, 255, 255, 0.5);
 }
 
+.ms-search img {
+  width: 16px;
+  height: 16px;
+  opacity: 0.8;
+}
+
+.ms-tabs {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ms-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 20px 9px;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+  transition: color 0.2s;
+}
+
+.ms-tab:hover,
+.ms-tab.active {
+  color: #fff;
+}
+
+.ms-tab-label {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  min-height: 16px;
+  align-items: center;
+}
+
+.ms-tab-label img {
+  width: 16px;
+  height: 16px;
+}
+
+.ms-tab-indicator {
+  position: absolute;
+  inset: 0;
+  background: rgba(217, 217, 217, 0.1);
+  border-bottom: 3px solid #fff;
+}
+
+.ms-head,
+.ms-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px 130px 116px;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.ms-head {
+  height: 27px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.ms-sort {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  font-size: 12px;
+  letter-spacing: -0.24px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.5);
+  transition: color 0.2s;
+}
+
+.ms-sort:hover,
+.ms-sort.active {
+  color: #fff;
+}
+
+.ms-sort img {
+  width: 18.72px;
+  height: 18.72px;
+  transition:
+    transform 0.25s var(--ease),
+    opacity 0.2s;
+}
+
+.ms-sort.active img {
+  opacity: 1;
+  filter: brightness(1.6);
+}
+
+.ms-sort img.asc {
+  transform: scaleY(-1);
+}
+
+.ms-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.ms-row {
+  position: relative;
+  padding-block: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  outline: none;
+  transition: background 0.18s;
+}
+
+.ms-row::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--aqua);
+  transform: scaleY(0);
+  transition: transform 0.22s var(--ease);
+}
+
+.ms-row:hover,
+.ms-row:focus-visible {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ms-row.active {
+  background: rgba(19, 221, 197, 0.06);
+}
+
+.ms-row:hover::before,
+.ms-row:focus-visible::before,
+.ms-row.active::before {
+  transform: scaleY(1);
+}
+
+.ms-market {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ms-star {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.ms-star img {
+  width: 16px;
+  height: 16px;
+  grid-area: 1 / 1;
+}
+
+.ms-name {
+  overflow: hidden;
+  font-size: 16px;
+  letter-spacing: -0.32px;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-lev {
+  flex-shrink: 0;
+  padding: 3px 4px;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: -0.22px;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  opacity: 0.7;
+}
+
+.ms-cell {
+  overflow: hidden;
+  font-size: 14px;
+  letter-spacing: -0.28px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-skeleton {
+  height: 40px;
+  margin-bottom: 5px;
+}
+
+.ms-empty {
+  padding: 32px 10px;
+  text-align: center;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+@media (max-width: 640px) {
+  .ms-head,
+  .ms-row {
+    grid-template-columns: minmax(0, 1fr) 92px 128px;
+    gap: 6px;
+  }
+
+  .ms-tab {
+    padding-inline: 14px;
+  }
+
+  .ms-cell {
+    font-size: 12px;
+  }
+
+  .ms-head > :last-child,
+  .ms-row > :last-child {
+    display: none;
+  }
+
+  .ms-name {
+    font-size: 14px;
+  }
+}
 .stats-scroll {
   flex: 1;
   min-width: 0;

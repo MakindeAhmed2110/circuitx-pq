@@ -1,7 +1,15 @@
 import { createContext, useContext } from 'react';
 
+export type MarketCategory = 'crypto' | 'stocks' | 'tradfi';
+
 export interface Market {
+  /** Hyperliquid coin id; builder-deployed markets are prefixed with their dex, e.g. `xyz:TSLA`. */
   coin: string;
+  /** Ticker without the dex prefix. */
+  symbol: string;
+  dex: string;
+  category: MarketCategory;
+  /** Asset id used by the exchange API. */
   index: number;
   szDecimals: number;
   maxLeverage: number;

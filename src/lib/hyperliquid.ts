@@ -24,8 +24,17 @@ function trimZeros(value: string): string {
   return value.includes('.') ? value.replace(/\.?0+$/, '') : value;
 }
 
+export const DEFAULT_MARKET = 'STRK-USD';
+
 export function marketToCoin(market: string): string {
-  return market.replace(/-USD$/i, '').toUpperCase();
+  const coin = market.replace(/-USD$/i, '');
+  const split = coin.indexOf(':');
+  return split === -1 ? coin.toUpperCase() : `${coin.slice(0, split).toLowerCase()}:${coin.slice(split + 1).toUpperCase()}`;
+}
+
+/** Display ticker, without a builder dex prefix. */
+export function coinSymbol(coin: string): string {
+  return coin.slice(coin.indexOf(':') + 1);
 }
 
 export function coinToMarket(coin: string): string {

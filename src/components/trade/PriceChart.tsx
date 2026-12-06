@@ -14,7 +14,7 @@ import {
 import tagNotch from '../../assets/icons/tag-notch.svg';
 import { Tabs } from '../Tabs';
 import { useCandles, type Candle, type CandleInterval } from '../../hooks/useMarketData';
-import { MAX_PRICE_DECIMALS } from '../../lib/hyperliquid';
+import { MAX_PRICE_DECIMALS, coinSymbol } from '../../lib/hyperliquid';
 import { formatPercent, formatPrice } from '../../lib/format';
 
 type ChartKind = 'candles' | 'line';
@@ -206,7 +206,7 @@ export function PriceChart({ coin, szDecimals }: { coin: string; szDecimals: num
 
   return (
     <div className="chart-panel">
-      <ChartTag parts={[`${coin}-USD`, interval, 'hyperliquid']} />
+      <ChartTag parts={[`${coinSymbol(coin)}-USD`, interval, 'starknet']} />
       <div className="chart-box">
         <div className="chart-top">
           <Tabs

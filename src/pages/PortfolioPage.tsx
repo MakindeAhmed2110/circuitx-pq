@@ -4,7 +4,7 @@ import { useWallet } from '../wallet/context';
 import { useAccount } from '../hooks/useAccount';
 import { useTransfers } from '../hooks/useTransfers';
 import { useStarknetBalances } from '../hooks/useStarknetBalances';
-import { arbitrumUsdcBalance } from '../lib/arbitrum';
+import { arbitrumEthBalance, arbitrumUsdcBalance } from '../lib/arbitrum';
 import { formatDateTime, formatUsd, shorten } from '../lib/format';
 import { CopyButton } from '../components/CopyButton';
 import { DepositCard } from '../components/portfolio/DepositCard';
@@ -98,6 +98,7 @@ export function PortfolioPage() {
   const { transfers, add } = useTransfers(address);
   const starknet = useStarknetBalances(wallet);
   const [arbitrumUsdc, setArbitrumUsdc] = useState<number | null>(null);
+  const [arbitrumEth, setArbitrumEth] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
   const refreshStarknet = starknet.refresh;
   const refresh = useCallback(() => {
@@ -108,10 +109,14 @@ export function PortfolioPage() {
   useEffect(() => {
     if (!tradingAddress) return;
     let cancelled = false;
-    const load = () =>
+    const load = () => {
       arbitrumUsdcBalance(tradingAddress)
         .then((value) => !cancelled && setArbitrumUsdc(value))
         .catch(() => undefined);
+      arbitrumEthBalance(tradingAddress)
+        .then((value) => !cancelled && setArbitrumEth(value))
+        .catch(() => undefined);
+    };
     void load();
     const timer = window.setInterval(load, BALANCE_REFRESH_MS);
     return () => {
@@ -204,7 +209,7 @@ export function PortfolioPage() {
             onSubmitted={add}
           />
         }
-        withdrawFromTrading={<WithdrawCard arbitrumUsdc={arbitrumUsdc} onChanged={refresh} onSubmitted={add} />}
+        withdrawFromTrading={<WithdrawCard arbitrumUsdc={arbitrumUsdc} arbitrumEth={arbitrumEth} onChanged={refresh} onSubmitted={add} />}
       />
 
       {transfers.length > 0 && (

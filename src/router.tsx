@@ -5,8 +5,7 @@ import { MarketsPage } from './pages/MarketsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PortfolioPage } from './pages/PortfolioPage';
 import { TradePage } from './pages/TradePage';
-
-export const DEFAULT_MARKET = 'BTC-USD';
+import { DEFAULT_MARKET } from './lib/hyperliquid';
 
 export const router = createBrowserRouter([
   {

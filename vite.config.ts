@@ -19,6 +19,7 @@ const SERVER_ENV = [
   'PRIVY_AUTHORIZATION_KEY',
   'LAYERSWAP_API_KEY',
   'HYPERLIQUID_NETWORK',
+  'ARBITRUM_RPC_URL',
 ];
 
 // Serves the same handlers as the Vercel functions in api/ during `vite dev`.

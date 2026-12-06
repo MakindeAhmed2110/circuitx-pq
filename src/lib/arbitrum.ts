@@ -8,6 +8,10 @@ const client = createPublicClient({
   transport: http(import.meta.env.VITE_ARBITRUM_RPC_URL ?? 'https://arb1.arbitrum.io/rpc'),
 });
 
+export async function arbitrumEthBalance(owner: `0x${string}`): Promise<number> {
+  return Number(formatUnits(await client.getBalance({ address: owner }), 18));
+}
+
 export async function arbitrumUsdcBalance(owner: `0x${string}`): Promise<number> {
   const raw = await client.readContract({ address: USDC, abi: erc20Abi, functionName: 'balanceOf', args: [owner] });
   return Number(formatUnits(raw, 6));

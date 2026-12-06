@@ -5,6 +5,7 @@ import caretRight from '../../assets/icons/caret-right.svg';
 import { Tabs } from '../Tabs';
 import { useOrderBook, useTrades, type BookLevel, type Trade } from '../../hooks/useMarketData';
 import { formatPrice, formatSize } from '../../lib/format';
+import { coinSymbol } from '../../lib/hyperliquid';
 
 type View = 'book' | 'trades';
 type Unit = 'coin' | 'usd';
@@ -148,7 +149,7 @@ function Book({ coin, refPrice, onPick }: { coin: string; refPrice: number; onPi
 
       {!book ? (
         <div className="book-empty">
-          <span className="t-b2 muted pulse">Connecting to {coin}-USD…</span>
+          <span className="t-b2 muted pulse">Connecting to {coinSymbol(coin)}-USD…</span>
         </div>
       ) : (
         <>
@@ -195,7 +196,7 @@ function Trades({ coin }: { coin: string }) {
   return (
     <div className="book-body">
       <div className="trades-meta">
-        <span className="t-b3 muted">{coin}-USD</span>
+        <span className="t-b3 muted">{coinSymbol(coin)}-USD</span>
         <span className="live">
           <span className="live-dot">
             <span className={trades.length ? 'live-ping' : ''} />

@@ -4,19 +4,18 @@ import { useMarkets } from '../markets/context';
 import { useAssetCtx } from '../hooks/useMarketData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { formatPrice } from '../lib/format';
-import { marketToCoin } from '../lib/hyperliquid';
+import { coinSymbol, DEFAULT_MARKET, marketToCoin } from '../lib/hyperliquid';
 import { MarketHeader } from '../components/trade/MarketHeader';
 import { PriceChart } from '../components/trade/PriceChart';
 import { OrderBookPanel } from '../components/trade/OrderBookPanel';
 import { OrderForm, MarketStats } from '../components/trade/OrderForm';
 import { AccountPanel } from '../components/trade/AccountPanel';
-
 /** The book sits beside the chart, and can fold away sideways, only from this width. */
 const BOOK_BESIDE_CHART = '(min-width: 1280px)';
 
 export function TradePage() {
   const params = useParams<{ market: string }>();
-  const coin = marketToCoin(params.market ?? 'BTC-USD');
+  const coin = marketToCoin(params.market ?? DEFAULT_MARKET);
   const { byCoin, loading } = useMarkets();
   const market = byCoin.get(coin);
   const ctx = useAssetCtx(coin);
@@ -25,14 +24,16 @@ export function TradePage() {
   const bookBeside = useMediaQuery(BOOK_BESIDE_CHART);
   const mid = market?.midPx ?? ctx?.midPx ?? 0;
 
+  const label = `${coinSymbol(coin)}-USD`;
+
   useEffect(() => {
-    document.title = mid ? `${formatPrice(mid)} · ${coin}-USD · CircuitX` : `${coin}-USD · CircuitX`;
-  }, [coin, mid]);
+    document.title = mid ? `${formatPrice(mid)} · ${label} · CircuitX` : `${label} · CircuitX`;
+  }, [label, mid]);
 
   if (!loading && !market) {
     return (
       <div className="page-message">
-        <h1>{coin}-USD isn't listed</h1>
+        <h1>{label} isn't listed</h1>
         <p className="muted">Pick another market from the Markets page.</p>
       </div>
     );

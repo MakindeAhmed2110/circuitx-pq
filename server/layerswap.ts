@@ -1,4 +1,5 @@
-import { encodeFunctionData, erc20Abi, parseUnits, type Hex } from 'viem';
+import { createPublicClient, encodeFunctionData, erc20Abi, http, parseUnits, type Hex } from 'viem';
+import { arbitrum as arbitrumChain } from 'viem/chains';
 import { HttpError, readJson, withErrors } from './http.js';
 import { authenticate, privy, requireWallet, walletAuthorization } from './privy.js';
 
@@ -8,7 +9,41 @@ const HYPERLIQUID = 'HYPERLIQUID_MAINNET';
 const ARBITRUM = 'ARBITRUM_MAINNET';
 const ARBITRUM_CAIP2 = 'eip155:42161';
 
-type SendCallsInput = Parameters<ReturnType<ReturnType<ReturnType<typeof privy>['wallets']>['ethereum']>['sendCalls']>[1];
+const ARBITRUM_CHAIN_ID = 42161;
+const APPROVAL_TIMEOUT_MS = 60_000;
+
+type SendTransactionInput = Parameters<
+  ReturnType<ReturnType<ReturnType<typeof privy>['wallets']>['ethereum']>['sendTransaction']
+>[1];
+
+const arbitrum = createPublicClient({
+  chain: arbitrumChain,
+  transport: http(process.env.ARBITRUM_RPC_URL ?? 'https://arb1.arbitrum.io/rpc'),
+});
+
+function isNativeToken(contract: string | null | undefined) {
+  return !contract || /^0x0+$/.test(contract);
+}
+
+async function sendArbitrumTransaction(walletId: string, transaction: { to: string; data: Hex; value: Hex }) {
+  try {
+    const { hash } = await privy()
+      .wallets()
+      .ethereum()
+      .sendTransaction(walletId, {
+        caip2: ARBITRUM_CAIP2,
+        params: { transaction: { ...transaction, chain_id: ARBITRUM_CHAIN_ID } },
+        authorization_context: walletAuthorization(),
+      } as SendTransactionInput);
+    return hash as Hex;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/insufficient funds/i.test(message)) {
+      throw new HttpError(400, 'Not enough ETH on Arbitrum in your trading account to pay bridge gas');
+    }
+    throw new HttpError(502, message);
+  }
+}
 
 const ROUTES = {
   deposit: { source_network: STARKNET, source_token: 'USDC', destination_network: HYPERLIQUID, destination_token: 'USDC' },
@@ -122,30 +157,26 @@ export const handleBridgeWithdraw = withErrors(async (request) => {
   const action = created.deposit_actions.find((a) => a.type.toLowerCase().includes('transfer'));
   if (!action) throw new HttpError(502, 'Bridge returned no deposit instructions');
   const required = parseUnits(String(created.swap.requested_amount), action.token.decimals);
-  const calls = [
-    {
-      to: action.token.contract,
-      data: encodeFunctionData({
-        abi: erc20Abi,
-        functionName: 'approve',
-        args: [action.to_address as Hex, required],
-      }),
-      value: '0x0',
-    },
-    { to: action.to_address, data: action.call_data, value: `0x${BigInt(action.amount_in_base_units).toString(16)}` },
-  ];
 
-  // Sponsored so the trading wallet never needs ETH on Arbitrum; requires Privy gas sponsorship.
-  const result = await privy()
-    .wallets()
-    .ethereum()
-    .sendCalls(trading.id, {
-      caip2: ARBITRUM_CAIP2,
-      sponsor: true,
-      params: { calls },
-      authorization_context: walletAuthorization(),
-    } as SendCallsInput);
-  return { swapId: created.swap.id, transactionId: result.transaction_id };
+  // The trading wallet pays its own Arbitrum gas, so it must hold a little ETH.
+  if ((await arbitrum.getBalance({ address: trading.address as Hex })) === 0n) {
+    throw new HttpError(400, `Send a little ETH on Arbitrum to your trading account (${trading.address}) to pay bridge gas`);
+  }
+
+  const approval = await sendArbitrumTransaction(trading.id, {
+    to: action.token.contract,
+    data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [action.to_address as Hex, required] }),
+    value: '0x0',
+  });
+  const receipt = await arbitrum.waitForTransactionReceipt({ hash: approval, timeout: APPROVAL_TIMEOUT_MS });
+  if (receipt.status !== 'success') throw new HttpError(502, 'USDC approval failed on Arbitrum');
+
+  const hash = await sendArbitrumTransaction(trading.id, {
+    to: action.to_address,
+    data: action.call_data as Hex,
+    value: isNativeToken(action.token.contract) ? `0x${BigInt(action.amount_in_base_units).toString(16)}` : '0x0',
+  });
+  return { swapId: created.swap.id, transactionId: hash };
 });
 
 export const handleBridgeStatus = withErrors(async (request) => {

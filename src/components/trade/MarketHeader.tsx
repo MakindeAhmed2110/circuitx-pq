@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
 import caretDown from '../../assets/icons/caret-down.svg';
 import type { Market } from '../../markets/context';
-import { useMarkets } from '../../markets/context';
 import type { AssetCtx } from '../../hooks/useMarketData';
-import { coinToMarket } from '../../lib/hyperliquid';
 import { formatCompactUsd, formatCountdown, formatPercent, formatPrice } from '../../lib/format';
 import { CoinIcon } from '../CoinIcon';
 import { Flash } from '../Flash';
+import { MarketSelector } from './MarketSelector';
 
 interface Stat {
   label: string;
@@ -27,65 +25,6 @@ function useFundingCountdown(): string {
   }, []);
   const nextHour = Math.ceil(now / 3_600_000) * 3_600_000;
   return formatCountdown(nextHour - now);
-}
-
-function MarketPicker({ current, onClose }: { current: string; onClose: () => void }) {
-  const { markets } = useMarkets();
-  const navigate = useNavigate();
-  const [query, setQuery] = useState('');
-  const filtered = useMemo(
-    () =>
-      markets
-        .filter((m) => m.coin.toLowerCase().includes(query.trim().toLowerCase()))
-        .sort((a, b) => b.dayNtlVlm - a.dayNtlVlm)
-        .slice(0, 60),
-    [markets, query],
-  );
-
-  return (
-    <motion.div
-      className="market-picker"
-      role="listbox"
-      initial={{ opacity: 0, y: -4, scale: 0.98 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -4, scale: 0.98 }}
-      transition={{ duration: 0.2, ease: 'easeOut' }}
-    >
-      <input
-        autoFocus
-        className="picker-search"
-        placeholder="Search markets"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
-      <div className="picker-list">
-        {filtered.map((m) => (
-          <button
-            key={m.coin}
-            role="option"
-            aria-selected={m.coin === current}
-            className={m.coin === current ? 'picker-row active' : 'picker-row'}
-            onClick={() => {
-              navigate(`/trade/${coinToMarket(m.coin)}`);
-              onClose();
-            }}
-          >
-            <CoinIcon coin={m.coin} size={28} />
-            <span className="picker-name">
-              <span className="t-h4">{m.coin}-USD</span>
-              <span className="t-b3 muted">
-                {m.maxLeverage}x · {formatCompactUsd(m.dayNtlVlm)} vol
-              </span>
-            </span>
-            <span className="picker-price">
-              <span className="t-b3">{formatPrice(m.midPx)}</span>
-              <span className={`t-b3 ${m.change24h >= 0 ? 'up' : 'down'}`}>{formatPercent(m.change24h)}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </motion.div>
-  );
 }
 
 function StatGroup({ stats }: { stats: Stat[] }) {
@@ -112,6 +51,7 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
   const ref = useRef<HTMLDivElement>(null);
   const countdown = useFundingCountdown();
   const coin = market?.coin ?? '—';
+  const symbol = market?.symbol ?? coin;
 
   useEffect(() => {
     if (!picking) return;
@@ -165,16 +105,16 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
           <CoinIcon coin={coin} size={48} />
           <span className="asset-titles">
             <span className="asset-title">
-              <span className="t-h2">{coin}-USD</span>
+              <span className="t-h2">{symbol}-USD</span>
               <img src={caretDown} alt="" className={picking ? 'caret open' : 'caret'} />
             </span>
             <span className="asset-sub">
-              <span className="t-b3">{coin}</span>
+              <span className="t-b3">{symbol}</span>
               <span className="t-b3 muted">Perpetual · Hyperliquid</span>
             </span>
           </span>
         </button>
-        <AnimatePresence>{picking && <MarketPicker current={coin} onClose={() => setPicking(false)} />}</AnimatePresence>
+        <AnimatePresence>{picking && <MarketSelector current={coin} onClose={() => setPicking(false)} />}</AnimatePresence>
       </div>
 
       <div className="stats-scroll">

@@ -14,6 +14,8 @@ export interface Transfer {
 const STORAGE_KEY = 'circuitx.transfers';
 const POLL_MS = 8000;
 const KEEP = 12;
+/** Every mounted `useTransfers` for the same owner picks up a transfer added by any of them. */
+const ADDED_EVENT = 'circuitx:transfer-added';
 
 function load(owner: string | null): Transfer[] {
   if (!owner) return [];
@@ -33,9 +35,24 @@ export function useTransfers(owner: string | null) {
     if (owner) localStorage.setItem(`${STORAGE_KEY}.${owner}`, JSON.stringify(transfers.slice(0, KEEP)));
   }, [owner, transfers]);
 
-  const add = useCallback((transfer: Omit<Transfer, 'createdAt' | 'status'>) => {
-    setTransfers((current) => [{ ...transfer, createdAt: Date.now(), status: 'user_transfer_pending' }, ...current]);
-  }, []);
+  useEffect(() => {
+    const onAdded = (event: Event) => {
+      const { detail } = event as CustomEvent<{ owner: string; transfer: Transfer }>;
+      if (detail.owner !== owner) return;
+      setTransfers((current) => (current.some((t) => t.id === detail.transfer.id) ? current : [detail.transfer, ...current]));
+    };
+    window.addEventListener(ADDED_EVENT, onAdded);
+    return () => window.removeEventListener(ADDED_EVENT, onAdded);
+  }, [owner]);
+
+  const add = useCallback(
+    (transfer: Omit<Transfer, 'createdAt' | 'status'>) => {
+      if (!owner) return;
+      const added: Transfer = { ...transfer, createdAt: Date.now(), status: 'user_transfer_pending' };
+      window.dispatchEvent(new CustomEvent(ADDED_EVENT, { detail: { owner, transfer: added } }));
+    },
+    [owner],
+  );
 
   const pending = transfers.filter((t) => !TERMINAL_STATUSES.has(t.status)).map((t) => t.id).join(',');
 

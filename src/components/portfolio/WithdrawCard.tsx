@@ -6,22 +6,28 @@ import { withdrawToArbitrum } from '../../services/exchange';
 import { bridgeToStarknet } from '../../services/bridge';
 import { formatUsd, num } from '../../lib/format';
 import { toast } from '../Toaster';
+import { CopyButton } from '../CopyButton';
 import type { Transfer } from '../../hooks/useTransfers';
 
 const HYPERLIQUID_WITHDRAW_FEE = 1;
 const MIN_WITHDRAW = 2;
 const MIN_BRIDGE = 2;
+/** Comfortably covers an approve plus a bridge deposit on Arbitrum. */
+const MIN_GAS_ETH = 0.00002;
 
 export function WithdrawCard({
   arbitrumUsdc,
+  arbitrumEth,
   onChanged,
   onSubmitted,
 }: {
   arbitrumUsdc: number | null;
+  arbitrumEth: number | null;
   onChanged: () => void;
   onSubmitted: (transfer: Omit<Transfer, 'createdAt' | 'status'>) => void;
 }) {
-  const { accessToken } = useWallet();
+  const { accessToken, tradingAddress } = useWallet();
+  const needsGas = arbitrumEth !== null && arbitrumEth < MIN_GAS_ETH;
   const account = useAccount();
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState<'withdraw' | 'bridge' | null>(null);
@@ -120,9 +126,26 @@ export function WithdrawCard({
             <span className="muted">Ready to bridge</span>
             <span className={arbitrumUsdc ? 'up' : ''}>{arbitrumUsdc === null ? '—' : formatUsd(arbitrumUsdc)}</span>
           </div>
+          <div className="form-row">
+            <span className="muted">Gas (ETH on Arbitrum)</span>
+            <span className={needsGas ? 'down' : ''}>
+              {arbitrumEth === null ? '—' : arbitrumEth.toLocaleString('en-US', { maximumFractionDigits: 6 })}
+            </span>
+          </div>
+          {needsGas && tradingAddress && (
+            <div className="wallet-warning caution">
+              <span>
+                Send a little ETH on <strong>Arbitrum</strong> (about $0.50 is plenty) to your trading account to pay
+                bridge gas:
+              </span>
+              <span className="mono">
+                {tradingAddress} <CopyButton value={tradingAddress} />
+              </span>
+            </div>
+          )}
           <motion.button
             className="btn-place"
-            disabled={!arbitrumUsdc || arbitrumUsdc < MIN_BRIDGE || busy !== null}
+            disabled={!arbitrumUsdc || arbitrumUsdc < MIN_BRIDGE || needsGas || busy !== null}
             onClick={() => void bridge()}
             whileTap={{ scale: 0.98 }}
           >

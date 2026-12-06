@@ -9,6 +9,10 @@ import type { Market } from '../../markets/context';
 import type { AssetCtx } from '../../hooks/useMarketData';
 import { useAccount } from '../../hooks/useAccount';
 import { useWallet } from '../../wallet/context';
+import { useStarknetBalances } from '../../hooks/useStarknetBalances';
+import { useTransfers } from '../../hooks/useTransfers';
+import { DepositCard } from '../portfolio/DepositCard';
+import { Sheet } from '../portfolio/StarknetWalletCard';
 import { placeOrder, updateLeverage } from '../../services/exchange';
 import { formatCompactUsd, formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
 
@@ -114,8 +118,11 @@ export function OrderForm({
   market: Market | undefined;
   pickedPrice: { px: number } | null;
 }) {
-  const { status, login, accessToken } = useWallet();
+  const { status, login, accessToken, wallet, address } = useWallet();
   const account = useAccount();
+  const starknet = useStarknetBalances(wallet);
+  const { add: addTransfer } = useTransfers(address);
+  const [funding, setFunding] = useState(false);
   const [kind, setKind] = useState<Kind>('market');
   const [side, setSide] = useState<Side>('long');
   const [sizeInput, setSizeInput] = useState('');
@@ -246,10 +253,11 @@ export function OrderForm({
       </button>
     );
   } else if (account.ready && account.accountValue === 0) {
+    const usdc = starknet.balances.USDC ?? 0;
     action = (
-      <Link className="btn-place" to="/portfolio">
-        Deposit to trade
-      </Link>
+      <button className="btn-place" onClick={() => setFunding(true)}>
+        {usdc > 0 ? `Move ${formatUsd(usdc)} USDC from Starknet to trade` : 'Deposit to trade'}
+      </button>
     );
   } else {
     action = (
@@ -429,6 +437,24 @@ export function OrderForm({
       </AnimatePresence>
 
       {action}
+
+      <Sheet open={funding} onClose={() => setFunding(false)}>
+        <div className="wallet-modal-body">
+          <h2 className="modal-title">Fund trading account</h2>
+          <DepositCard
+            balances={starknet.balances}
+            onDeposited={() => {
+              starknet.refresh();
+              account.refresh();
+              setFunding(false);
+            }}
+            onSubmitted={addTransfer}
+          />
+          <Link className="aqua-link t-b3" to="/portfolio" onClick={() => setFunding(false)}>
+            Other assets and transfer history →
+          </Link>
+        </div>
+      </Sheet>
 
       <div className="order-summary">
         {[
