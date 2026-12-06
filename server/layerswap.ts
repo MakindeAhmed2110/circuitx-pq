@@ -1,7 +1,7 @@
 import { createPublicClient, encodeFunctionData, erc20Abi, http, parseUnits, type Hex } from 'viem';
 import { arbitrum as arbitrumChain } from 'viem/chains';
 import { HttpError, readJson, withErrors } from './http.js';
-import { authenticate, privy, requireWallet, walletAuthorization } from './privy.js';
+import { authenticate, privy, requireStarknetAddress, requireWallet, walletAuthorization } from './privy.js';
 
 const API = 'https://api.layerswap.io/api/v2';
 const STARKNET = 'STARKNET_MAINNET';
@@ -124,11 +124,11 @@ export const handleBridgeQuote = withErrors(async (request) => {
 });
 
 export const handleBridgeDeposit = withErrors(async (request) => {
-  const { userId } = await authenticate(request);
+  const session = await authenticate(request);
   const amount = parseAmount((await readJson(request)).amount);
-  const [starknet, trading] = await Promise.all([
-    requireWallet(userId, 'starknet'),
-    requireWallet(userId, 'ethereum'),
+  const [starknetAddress, trading] = await Promise.all([
+    requireStarknetAddress(session),
+    requireWallet(session, 'ethereum'),
   ]);
 
   const created = await layerswap<CreatedSwap>('/swaps', {
@@ -136,10 +136,10 @@ export const handleBridgeDeposit = withErrors(async (request) => {
     body: JSON.stringify({
       ...ROUTES.deposit,
       amount,
-      source_address: starknet.address,
+      source_address: starknetAddress,
       destination_address: trading.address,
-      refund_address: starknet.address,
-      reference_id: `perpl-deposit-${userId}-${Date.now()}`,
+      refund_address: starknetAddress,
+      reference_id: `perpl-deposit-${session.userId}-${Date.now()}`,
     }),
   });
 
@@ -151,14 +151,14 @@ export const handleBridgeDeposit = withErrors(async (request) => {
 });
 
 export const handleBridgeWithdraw = withErrors(async (request) => {
-  const { userId } = await authenticate(request);
+  const session = await authenticate(request);
   const body = await readJson(request);
   const amount = parseAmount(body.amount);
   const asset = parseAsset(body.asset);
   const route = withdrawRoute(asset);
-  const [starknet, trading] = await Promise.all([
-    requireWallet(userId, 'starknet'),
-    requireWallet(userId, 'ethereum'),
+  const [starknetAddress, trading] = await Promise.all([
+    requireStarknetAddress(session),
+    requireWallet(session, 'ethereum'),
   ]);
 
   const created = await layerswap<CreatedSwap>('/swaps', {
@@ -167,10 +167,10 @@ export const handleBridgeWithdraw = withErrors(async (request) => {
       ...route,
       amount,
       source_address: trading.address,
-      destination_address: starknet.address,
+      destination_address: starknetAddress,
       refund_address: trading.address,
       use_depository: true,
-      reference_id: `perpl-withdraw-${asset.toLowerCase()}-${userId}-${Date.now()}`,
+      reference_id: `perpl-withdraw-${asset.toLowerCase()}-${session.userId}-${Date.now()}`,
     }),
   });
 

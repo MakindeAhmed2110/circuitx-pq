@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLogin, useLoginWithEmail, usePrivy } from '@privy-io/react-auth';
 import { useWallet, type SetupStage } from '../wallet/context';
+import { loginWithStarknetWallet } from '../lib/starknetLogin';
 import { shorten } from '../lib/format';
+import starknetLogo from '../assets/icons/starknet.png';
+import evmLogo from '../assets/icons/evm.png';
 
 type View = 'choose' | 'code' | 'setup';
 
@@ -71,24 +74,31 @@ export function ConnectModal({
   onAuthenticated: () => void;
 }) {
   const { authenticated, user } = usePrivy();
-  const { status, logout } = useWallet();
+  const { status, logout, beginStarknetSession, loginMethod, starknetLoginAddress, evmAddress } = useWallet();
   const { sendCode, loginWithCode } = useLoginWithEmail();
   const { login: openWalletLogin } = useLogin();
   const [view, setView] = useState<View>('choose');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [emailBusy, setEmailBusy] = useState(false);
+  /** True while get-starknet's picker is open — hide our modal so it isn't covered. */
+  const [starknetPicking, setStarknetPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const wasAuthenticated = useRef(authenticated);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setStarknetPicking(false);
+      setEmailBusy(false);
+      return;
+    }
     setError(null);
-    if (status === 'connecting') {
+    if (status === 'connecting' || status === 'ready') {
       setView('setup');
       return;
     }
+    if (starknetPicking) return;
     setView('choose');
     // A leftover Privy session must not skip the login choice; drop it so the user signs in again.
     if (authenticated) void logout();
@@ -105,7 +115,10 @@ export function ConnectModal({
   }, [open, authenticated, onAuthenticated]);
 
   const loginLabel =
-    user?.email?.address ?? (user?.wallet?.address ? shorten(user.wallet.address, 6, 4) : null);
+    loginMethod === 'starknet' && starknetLoginAddress
+      ? shorten(starknetLoginAddress, 8, 6)
+      : (user?.email?.address ??
+        (evmAddress ? shorten(evmAddress, 6, 4) : user?.wallet?.address ? shorten(user.wallet.address, 6, 4) : null));
 
   useEffect(() => {
     if (!open || view !== 'setup' || status !== 'ready') return;
@@ -123,7 +136,7 @@ export function ConnectModal({
   const submitEmail = async (event: FormEvent) => {
     event.preventDefault();
     if (!EMAIL.test(email.trim())) return setError('Enter a valid email address');
-    setBusy(true);
+    setEmailBusy(true);
     setError(null);
     try {
       await sendCode({ email: email.trim() });
@@ -133,13 +146,13 @@ export function ConnectModal({
     } catch (err) {
       setError(errorText(err));
     } finally {
-      setBusy(false);
+      setEmailBusy(false);
     }
   };
 
   const submitCode = async (value: string) => {
     if (value.length !== 6) return;
-    setBusy(true);
+    setEmailBusy(true);
     setError(null);
     try {
       await loginWithCode({ code: value });
@@ -147,15 +160,43 @@ export function ConnectModal({
       setError(errorText(err));
       setCode('');
     } finally {
-      setBusy(false);
+      setEmailBusy(false);
+    }
+  };
+
+  const submitStarknet = async () => {
+    setError(null);
+    // Drop our backdrop first — get-starknet's picker sits under z-index 90 otherwise.
+    setStarknetPicking(true);
+    try {
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      const result = await loginWithStarknetWallet();
+      setView('setup');
+      beginStarknetSession({
+        sessionToken: result.sessionToken,
+        loginAddress: result.loginAddress,
+        tradingAddress: result.trading.address,
+        wallet: result.wallet,
+      });
+    } catch (err) {
+      const message = errorText(err);
+      if (!/user rejected|cancelled|canceled|refused|USER_REFUSED|no starknet wallet selected/i.test(message)) {
+        setError(message);
+      }
+      setView('choose');
+    } finally {
+      setStarknetPicking(false);
     }
   };
 
   const title = view === 'setup' ? 'Setting up' : view === 'code' ? 'Check your email' : 'Connect to CircuitX';
+  const showModal = open && !starknetPicking;
 
   return createPortal(
     <AnimatePresence>
-      {open && (
+      {showModal && (
         <motion.div
           className="modal-backdrop"
           initial={{ opacity: 0 }}
@@ -200,21 +241,34 @@ export function ConnectModal({
                       value={email}
                       onChange={(event) => setEmail(event.target.value)}
                     />
-                    <button className="btn-place" disabled={busy}>
-                      {busy ? <span className="spinner dark" /> : 'Continue with email'}
+                    <button className="btn-place" disabled={emailBusy}>
+                      {emailBusy ? <span className="spinner dark" /> : 'Continue with email'}
                     </button>
                   </form>
                   <div className="connect-divider">
                     <span>or</span>
                   </div>
+                  <button className="connect-option" disabled={emailBusy} onClick={() => void submitStarknet()}>
+                    <span className="connect-option-icon">
+                      <img src={starknetLogo} alt="" width={32} height={32} />
+                    </span>
+                    <span className="connect-option-text">
+                      <strong>Starknet wallet</strong>
+                      <span className="muted">Ready, Braavos, Argent</span>
+                    </span>
+                    <span className="muted">→</span>
+                  </button>
                   <button
                     className="connect-option"
+                    disabled={emailBusy}
                     onClick={() => {
                       setError(null);
                       openWalletLogin({ loginMethods: ['wallet'] });
                     }}
                   >
-                    <span className="connect-option-icon">◆</span>
+                    <span className="connect-option-icon">
+                      <img src={evmLogo} alt="" width={32} height={32} />
+                    </span>
                     <span className="connect-option-text">
                       <strong>EVM wallet</strong>
                       <span className="muted">MetaMask, Rabby, Coinbase, WalletConnect</span>
@@ -248,7 +302,7 @@ export function ConnectModal({
                       autoComplete="one-time-code"
                       maxLength={6}
                       value={code}
-                      disabled={busy}
+                      disabled={emailBusy}
                       onChange={(event) => {
                         const next = event.target.value.replace(/\D/g, '').slice(0, 6);
                         setCode(next);
@@ -256,7 +310,11 @@ export function ConnectModal({
                       }}
                     />
                   </div>
-                  {busy && <div className="connect-note"><span className="spinner" /> Verifying</div>}
+                  {emailBusy && (
+                    <div className="connect-note">
+                      <span className="spinner" /> Verifying
+                    </div>
+                  )}
                   <button className="link-btn" onClick={() => setView('choose')}>
                     Use a different email
                   </button>
@@ -273,8 +331,17 @@ export function ConnectModal({
                 >
                   {loginLabel && (
                     <p className="modal-sub">
-                      Generating your Starknet and trading accounts, linked to <strong>{loginLabel}</strong>. Log in
-                      the same way next time to get the same accounts.
+                      {loginMethod === 'starknet' ? (
+                        <>
+                          Linking a trading account to your Starknet wallet <strong>{loginLabel}</strong>. Connect the
+                          same wallet next time to keep the same trading account.
+                        </>
+                      ) : (
+                        <>
+                          Generating your Starknet and trading accounts, linked to <strong>{loginLabel}</strong>. Log
+                          in the same way next time to get the same accounts.
+                        </>
+                      )}
                     </p>
                   )}
                   <Steps />
@@ -290,7 +357,9 @@ export function ConnectModal({
               )}
             </AnimatePresence>
 
-            <p className="modal-foot">Secured by Privy</p>
+            <p className="modal-foot">
+              {loginMethod === 'starknet' ? 'Secured with Starknet signature' : 'Secured by Privy'}
+            </p>
           </motion.div>
         </motion.div>
       )}

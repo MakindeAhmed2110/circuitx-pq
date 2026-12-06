@@ -1,30 +1,39 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PrivyProvider, usePrivy, useUpdateWallet, type WalletWithMetadata } from '@privy-io/react-auth';
 import { accountPresets, OnboardStrategy, StarkZap, type WalletInterface } from 'starkzap';
-import { WalletContext, type SetupStage, type WalletState, type WalletStatus } from './context';
+import {
+  WalletContext,
+  type LoginMethod,
+  type SetupStage,
+  type StarknetSessionStart,
+  type WalletState,
+  type WalletStatus,
+} from './context';
 import { ConnectModal } from '../components/ConnectModal';
 import { authHeaders, callApi } from '../services/api';
 import { includeValidationInFees } from '../lib/starknetFees';
+import { disconnectStarknetWallet, reconnectStarknetWallet } from '../lib/starknetLogin';
 
 const PRIVY_APP_ID = import.meta.env.VITE_PRIVY_APP_ID;
 export const STARKNET_NETWORK = import.meta.env.VITE_STARKNET_NETWORK ?? 'mainnet';
-// Cartridge answers 401 to browser origins it hasn't allowlisted (it only works from localhost), and public dRPC
-// rejects starknet_getClassHashAt, which account setup needs.
 const DEFAULT_RPC_URLS: Record<typeof STARKNET_NETWORK, string> = {
   mainnet: 'https://api.zan.top/public/starknet-mainnet',
   sepolia: 'https://starknet-sepolia.drpc.org',
 };
 const RPC_URL = import.meta.env.VITE_STARKNET_RPC_URL ?? DEFAULT_RPC_URLS[STARKNET_NETWORK];
 const CONNECTED_KEY = 'circuitx.connected';
+const SN_SESSION_KEY = 'circuitx.sn.session';
+const SN_LOGIN_KEY = 'circuitx.sn.login';
 
 export const sdk = new StarkZap({ network: STARKNET_NETWORK, rpcUrl: RPC_URL });
 
 interface AccountResponse {
-  wallet: { id: string; address: string; publicKey: string };
+  wallet?: { id: string; address: string; publicKey: string };
   trading: { id: string; address: `0x${string}` };
   signerId: string;
-  /** Wallet IDs that still need the app signer added with the user's approval. */
   needsSigner: string[];
+  loginMethod?: 'privy' | 'starknet';
+  loginAddress?: string;
 }
 
 const RATE_LIMIT_RETRIES = 3;
@@ -35,7 +44,6 @@ function isRateLimited(error: unknown): boolean {
   return /too many requests|rate limit|429/i.test(message);
 }
 
-/** Privy rate-limits bursts of wallet calls; back off instead of failing setup outright. */
 async function withBackoff<T>(run: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -45,6 +53,13 @@ async function withBackoff<T>(run: () => Promise<T>): Promise<T> {
       await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_BACKOFF_MS * 2 ** attempt));
     }
   }
+}
+
+function readSnSession(): { token: string; loginAddress: string } | null {
+  const token = localStorage.getItem(SN_SESSION_KEY);
+  const loginAddress = localStorage.getItem(SN_LOGIN_KEY);
+  if (!token || !loginAddress) return null;
+  return { token, loginAddress };
 }
 
 function StarknetWalletBridge({ children }: { children: ReactNode }) {
@@ -58,42 +73,113 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       (account): account is WalletWithMetadata =>
         account.type === 'wallet' && account.chainType === 'ethereum' && account.walletClientType !== 'privy',
     )?.address ?? null;
+
   const [connectedUser, setConnectedUser] = useState<string | null>(() => localStorage.getItem(CONNECTED_KEY));
+  const [snSession, setSnSession] = useState(() => readSnSession());
   const [modalOpen, setModalOpen] = useState(false);
   const [wallet, setWallet] = useState<WalletInterface | null>(null);
   const [tradingAddress, setTradingAddress] = useState<`0x${string}` | null>(null);
+  const [loginMethod, setLoginMethod] = useState<LoginMethod | null>(() => (readSnSession() ? 'starknet' : null));
   const [stage, setStage] = useState<SetupStage>('accounts');
   const [deployed, setDeployed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // Setup only runs for a user who explicitly connected in this browser, never on a stray Privy session.
-  const requested = Boolean(authenticated && userId && connectedUser === userId);
+
+  const starknetLogin = Boolean(snSession);
+  const privyLogin = Boolean(authenticated && userId && connectedUser === userId);
+  const requested = starknetLogin || privyLogin;
 
   const accessToken = useCallback(async () => {
+    if (snSession?.token) return snSession.token;
     const token = await getAccessToken();
     if (!token) throw new Error('Session expired, please connect again');
     return token;
-  }, [getAccessToken]);
+  }, [getAccessToken, snSession]);
 
   const beginSetup = useCallback(() => {
     if (!userId) return;
+    localStorage.removeItem(SN_SESSION_KEY);
+    localStorage.removeItem(SN_LOGIN_KEY);
+    setSnSession(null);
     localStorage.setItem(CONNECTED_KEY, userId);
     setConnectedUser(userId);
-  }, [userId]);
+    setLoginMethod(evmAddress ? 'evm' : 'email');
+  }, [userId, evmAddress]);
+
+  const beginStarknetSession = useCallback((session: StarknetSessionStart) => {
+    localStorage.removeItem(CONNECTED_KEY);
+    setConnectedUser(null);
+    localStorage.setItem(SN_SESSION_KEY, session.sessionToken);
+    localStorage.setItem(SN_LOGIN_KEY, session.loginAddress);
+    setSnSession({ token: session.sessionToken, loginAddress: session.loginAddress });
+    setLoginMethod('starknet');
+    setTradingAddress(session.tradingAddress);
+    setWallet(session.wallet);
+    setDeployed(true);
+    setStage('done');
+    setError(null);
+  }, []);
 
   useEffect(() => {
-    if (!ready || !requested) {
+    if (!requested) {
       setWallet(null);
       setTradingAddress(null);
       setError(null);
+      if (!starknetLogin) setLoginMethod(null);
       return;
     }
+
+    // Starknet extension login: wallet + trading are set in beginStarknetSession.
+    // On refresh, reconnect the extension and reload the pegged trading address.
+    if (starknetLogin) {
+      let cancelled = false;
+      (async () => {
+        try {
+          setStage('accounts');
+          setLoginMethod('starknet');
+          const account = await withBackoff(() => callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken));
+          if (cancelled) return;
+          setTradingAddress(account.trading.address);
+
+          if (wallet && BigInt(String(wallet.address)) === BigInt(snSession!.loginAddress)) {
+            setDeployed(true);
+            setStage('done');
+            setError(null);
+            return;
+          }
+
+          setStage('starknet');
+          const reconnected = await reconnectStarknetWallet();
+          if (cancelled) return;
+          if (!reconnected) {
+            throw new Error('Reconnect your Starknet wallet (Ready / Braavos / Argent) to continue');
+          }
+          if (BigInt(String(reconnected.address)) !== BigInt(snSession!.loginAddress)) {
+            throw new Error('Connected wallet does not match the login address — connect the same account');
+          }
+          setWallet(reconnected);
+          setDeployed(true);
+          setStage('done');
+          setError(null);
+        } catch (err) {
+          console.error('Starknet wallet setup failed', err);
+          if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (!ready) return;
+
     let cancelled = false;
     (async () => {
       try {
         setStage('accounts');
         const account = await withBackoff(() => callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken));
         if (cancelled) return;
+
         for (const walletId of account.needsSigner) {
           await withBackoff(() =>
             updateWalletRef.current(walletId, { additional_signers: [{ signer_id: account.signerId }] }),
@@ -101,18 +187,20 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           if (cancelled) return;
         }
         if (cancelled) return;
+        if (!account.wallet) throw new Error('Missing Starknet wallet from server');
+
         setTradingAddress(account.trading.address);
+        if (!loginMethod) setLoginMethod(evmAddress ? 'evm' : 'email');
+
         setStage('starknet');
         const result = await sdk.onboard({
           strategy: OnboardStrategy.Privy,
-          // Privy derives its Starknet address from the Ready (Argent X) v0.5.0 account class.
           accountPreset: accountPresets.argentXV050,
-          // Counterfactual address only; the account is deployed with the user's first transaction.
           deploy: 'never',
           privy: {
             resolve: async () => ({
-              walletId: account.wallet.id,
-              publicKey: account.wallet.publicKey,
+              walletId: account.wallet!.id,
+              publicKey: account.wallet!.publicKey,
               serverUrl: new URL('/api/wallet/sign', window.location.origin).toString(),
               headers: () => authHeaders(accessToken),
             }),
@@ -138,17 +226,23 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [ready, requested, accessToken, attempt]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, requested, privyLogin, starknetLogin, accessToken, attempt]);
 
   const handleLogout = useCallback(async () => {
     await wallet?.disconnect().catch(() => undefined);
+    await disconnectStarknetWallet();
     localStorage.removeItem(CONNECTED_KEY);
+    localStorage.removeItem(SN_SESSION_KEY);
+    localStorage.removeItem(SN_LOGIN_KEY);
     setConnectedUser(null);
+    setSnSession(null);
     setWallet(null);
     setTradingAddress(null);
+    setLoginMethod(null);
     setError(null);
-    await logout();
-  }, [wallet, logout]);
+    if (authenticated) await logout();
+  }, [wallet, logout, authenticated]);
 
   const refreshDeployed = useCallback(async () => {
     if (wallet) setDeployed(await wallet.isDeployed());
@@ -161,7 +255,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
 
   const state = useMemo<WalletState>(() => {
     let status: WalletStatus;
-    if (!ready) status = 'loading';
+    if (!starknetLogin && !ready) status = 'loading';
     else if (!requested) status = 'signed-out';
     else if (error) status = 'error';
     else if (wallet && tradingAddress) status = 'ready';
@@ -170,9 +264,11 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       status,
       stage,
       wallet,
-      address: wallet ? String(wallet.address) : null,
+      address: wallet ? String(wallet.address) : snSession?.loginAddress ?? null,
       tradingAddress,
       evmAddress,
+      loginMethod,
+      starknetLoginAddress: snSession?.loginAddress ?? null,
       deployed,
       refreshDeployed,
       error,
@@ -180,20 +276,25 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       logout: handleLogout,
       retry,
       accessToken,
+      beginStarknetSession,
     };
   }, [
     ready,
     requested,
+    starknetLogin,
     error,
     wallet,
     tradingAddress,
     stage,
     evmAddress,
+    loginMethod,
+    snSession,
     deployed,
     refreshDeployed,
     handleLogout,
     retry,
     accessToken,
+    beginStarknetSession,
   ]);
 
   return (
@@ -210,8 +311,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     <PrivyProvider
       appId={PRIVY_APP_ID}
       config={{
-        // An EVM wallet login creates a Privy user keyed to that address, and the server issues one
-        // Starknet account and one trading account per Privy user, so the mapping is stable.
         loginMethods: ['email', 'wallet'],
         appearance: { theme: 'dark', walletChainType: 'ethereum-only', accentColor: '#b8bcf9' },
         embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'off' } },

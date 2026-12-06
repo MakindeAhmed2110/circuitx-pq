@@ -515,7 +515,7 @@ function WithdrawModal({
 }
 
 function PrivateKey() {
-  const { accessToken } = useWallet();
+  const { accessToken, loginMethod } = useWallet();
   const [confirming, setConfirming] = useState(false);
   const [loading, setLoading] = useState(false);
   const [privateKey, setPrivateKey] = useState<string | null>(null);
@@ -526,6 +526,8 @@ function PrivateKey() {
     const timer = window.setTimeout(() => setPrivateKey(null), KEY_VISIBLE_MS);
     return () => window.clearTimeout(timer);
   }, [privateKey]);
+
+  if (loginMethod === 'starknet') return null;
 
   const reveal = async () => {
     setError(null);

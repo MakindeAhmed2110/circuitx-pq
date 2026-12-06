@@ -1,9 +1,14 @@
 import { PrivyClient, type Wallet } from '@privy-io/node';
 import { HttpError, readJson, withErrors } from './http.js';
+import { verifyStarknetSession, type StarknetSession } from './session.js';
 
 const FELT_HEX = /^0x[0-9a-fA-F]{1,64}$/;
 
 type ChainType = 'starknet' | 'ethereum';
+
+export type Session =
+  | { kind: 'privy'; userId: string }
+  | (StarknetSession & { kind: 'starknet' });
 
 let client: PrivyClient | undefined;
 
@@ -30,25 +35,29 @@ function appSigner(): { signerId: string; privateKey: string } {
   return { signerId, privateKey };
 }
 
+export function appSignerId(): string {
+  return appSigner().signerId;
+}
+
 export function walletAuthorization() {
   return { authorization_private_keys: [appSigner().privateKey] };
 }
 
-function hasAppSigner(wallet: Wallet): boolean {
+export function hasAppSignerOn(wallet: Wallet): boolean {
   const { signerId } = appSigner();
   return wallet.additional_signers.some((signer) => signer.signer_id === signerId);
-}
-
-export interface Session {
-  userId: string;
 }
 
 export async function authenticate(request: Request): Promise<Session> {
   const token = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '').trim();
   if (!token) throw new HttpError(401, 'Missing access token');
+
+  const sn = verifyStarknetSession(token);
+  if (sn) return sn;
+
   try {
     const claims = await privy().utils().auth().verifyAccessToken(token);
-    return { userId: claims.user_id };
+    return { kind: 'privy', userId: claims.user_id };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error('Privy access token rejected:', detail);
@@ -77,40 +86,84 @@ export async function getOrCreateWallet(userId: string, chainType: ChainType): P
     });
 }
 
+/**
+ * Trading / Starknet wallets for external Starknet-wallet logins.
+ * Owned by the app authorization key (no Privy end-user), pegged via idempotency key.
+ */
+export async function getOrCreateStarknetLoginWallet(
+  starknetAddress: string,
+  chainType: ChainType,
+): Promise<Wallet> {
+  const key = `circuitx-${chainType}-sn-${starknetAddress.toLowerCase()}`;
+  return privy()
+    .wallets()
+    .create({
+      chain_type: chainType,
+      additional_signers: [{ signer_id: appSigner().signerId }],
+      idempotency_key: key,
+    });
+}
+
 /** Returns the user's wallet, refusing until the user has granted the app signer on it. */
-export async function requireWallet(userId: string, chainType: ChainType): Promise<Wallet> {
-  const wallet = await findWallet(userId, chainType);
+export async function requireWallet(session: Session, chainType: ChainType): Promise<Wallet> {
+  if (session.kind === 'starknet') {
+    if (chainType === 'starknet') {
+      throw new HttpError(400, 'Starknet wallet login uses the connected extension wallet, not a server key');
+    }
+    return getOrCreateStarknetLoginWallet(session.address, 'ethereum');
+  }
+  const wallet = await findWallet(session.userId, chainType);
   if (!wallet) throw new HttpError(409, `No ${chainType} wallet for this user yet`);
-  if (!hasAppSigner(wallet)) throw new HttpError(409, 'Wallet access not granted yet, please reconnect');
+  if (!hasAppSignerOn(wallet)) throw new HttpError(409, 'Wallet access not granted yet, please reconnect');
   return wallet;
 }
 
-function toStarknetResponse(wallet: Wallet) {
+/** Starknet funds address for bridge routes (connected wallet or Privy-managed). */
+export async function requireStarknetAddress(session: Session): Promise<string> {
+  if (session.kind === 'starknet') return session.address;
+  return (await requireWallet(session, 'starknet')).address;
+}
+
+export function toStarknetWalletResponse(wallet: Wallet) {
   if (!wallet.public_key) throw new HttpError(502, 'Privy wallet has no public key');
   return { id: wallet.id, address: wallet.address, publicKey: wallet.public_key };
 }
 
 export const handleWallet = withErrors(async (request) => {
-  const { userId } = await authenticate(request);
+  const session = await authenticate(request);
+  if (session.kind === 'starknet') {
+    // External Starknet login: funds stay on the connected wallet; only trading is app-managed.
+    const ethereum = await getOrCreateStarknetLoginWallet(session.address, 'ethereum');
+    return {
+      trading: { id: ethereum.id, address: ethereum.address },
+      signerId: appSigner().signerId,
+      needsSigner: [] as string[],
+      loginMethod: 'starknet' as const,
+      loginAddress: session.address,
+    };
+  }
+
+  const { userId } = session;
   const [starknet, ethereum] = await Promise.all([
     getOrCreateWallet(userId, 'starknet'),
     getOrCreateWallet(userId, 'ethereum'),
   ]);
   return {
-    wallet: toStarknetResponse(starknet),
+    wallet: toStarknetWalletResponse(starknet),
     trading: { id: ethereum.id, address: ethereum.address },
     signerId: appSigner().signerId,
     // Wallets created before the app signer existed need the user to add it once.
-    needsSigner: [starknet, ethereum].filter((wallet) => !hasAppSigner(wallet)).map((wallet) => wallet.id),
+    needsSigner: [starknet, ethereum].filter((wallet) => !hasAppSignerOn(wallet)).map((wallet) => wallet.id),
+    loginMethod: 'privy' as const,
   };
 });
 
 export const handleSign = withErrors(async (request) => {
-  const { userId } = await authenticate(request);
+  const session = await authenticate(request);
   const { walletId, hash } = await readJson(request);
   if (typeof hash !== 'string' || !FELT_HEX.test(hash)) throw new HttpError(400, 'hash must be a 0x-prefixed felt');
 
-  const wallet = await requireWallet(userId, 'starknet');
+  const wallet = await requireWallet(session, 'starknet');
   if (wallet.id !== walletId) throw new HttpError(403, 'Wallet does not belong to this user');
 
   const { signature } = await privy()
@@ -120,8 +173,12 @@ export const handleSign = withErrors(async (request) => {
 });
 
 export const handleExport = withErrors(async (request) => {
-  const { userId } = await authenticate(request);
-  const wallet = await requireWallet(userId, 'starknet');
+  const session = await authenticate(request);
+  // External Starknet login uses app-owned wallets — do not export keys to the browser.
+  if (session.kind === 'starknet') {
+    throw new HttpError(403, 'Private key export is unavailable for Starknet wallet login');
+  }
+  const wallet = await requireWallet(session, 'starknet');
   const { private_key } = await privy()
     .wallets()
     .exportPrivateKey(wallet.id, { authorization_context: walletAuthorization() });

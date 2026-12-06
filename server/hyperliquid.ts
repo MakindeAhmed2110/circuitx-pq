@@ -70,10 +70,10 @@ function errorMessage(error: unknown): string {
 }
 
 export const handleExchange = withErrors(async (request) => {
-  const { userId } = await authenticate(request);
+  const session = await authenticate(request);
   const body = await readJson(request);
   const params = asRecord(body.params ?? {}, 'params');
-  const wallet = await requireWallet(userId, 'ethereum');
+  const wallet = await requireWallet(session, 'ethereum');
 
   const exchange = new ExchangeClient({
     transport: new HttpTransport({ isTestnet }),

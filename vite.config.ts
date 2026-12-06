@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 
 const API_ROUTES: Record<string, [module: string, handler: string]> = {
   '/api/wallet/starknet': ['/server/privy.ts', 'handleWallet'],
+  '/api/wallet/starknet-nonce': ['/server/starknetAuth.ts', 'handleStarknetNonce'],
+  '/api/wallet/starknet-login': ['/server/starknetAuth.ts', 'handleStarknetLogin'],
   '/api/wallet/sign': ['/server/privy.ts', 'handleSign'],
   '/api/wallet/export': ['/server/privy.ts', 'handleExport'],
   '/api/hl/exchange': ['/server/hyperliquid.ts', 'handleExchange'],
@@ -17,9 +19,11 @@ const SERVER_ENV = [
   'PRIVY_APP_SECRET',
   'PRIVY_SIGNER_ID',
   'PRIVY_AUTHORIZATION_KEY',
+  'SESSION_SECRET',
   'LAYERSWAP_API_KEY',
   'HYPERLIQUID_NETWORK',
   'ARBITRUM_RPC_URL',
+  'STARKNET_RPC_URL',
 ];
 
 function headerValue(value: string | string[] | undefined): string | undefined {
@@ -87,6 +91,9 @@ export default defineConfig(({ mode }) => {
     },
     define: {
       'import.meta.env.VITE_PRIVY_APP_ID': JSON.stringify(env.PRIVY_APP_ID ?? ''),
+    },
+    optimizeDeps: {
+      include: ['starknet', '@starknet-io/get-starknet'],
     },
     server: {
       proxy: {
