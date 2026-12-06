@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { motion } from 'motion/react';
+import { BottomNav } from '../components/BottomNav';
 import { ConnectButton } from '../components/ConnectButton';
 import { Toaster } from '../components/Toaster';
 import { useMarkets } from '../markets/context';
@@ -72,6 +73,7 @@ export function RootLayout() {
         <Outlet />
       </motion.main>
       <Footer />
+      <BottomNav />
       <Toaster />
     </div>
   );

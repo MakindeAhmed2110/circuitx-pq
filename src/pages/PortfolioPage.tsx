@@ -10,6 +10,7 @@ import { CopyButton } from '../components/CopyButton';
 import { DepositCard } from '../components/portfolio/DepositCard';
 import { WithdrawCard } from '../components/portfolio/WithdrawCard';
 import { StarknetWalletCard } from '../components/portfolio/StarknetWalletCard';
+import { ArbitrumTransitCard } from '../components/portfolio/ArbitrumTransitCard';
 
 const BALANCE_REFRESH_MS = 20_000;
 
@@ -212,6 +213,7 @@ export function PortfolioPage() {
         withdrawFromTrading={<WithdrawCard arbitrumUsdc={arbitrumUsdc} arbitrumEth={arbitrumEth} onChanged={refresh} onSubmitted={add} />}
       />
 
+      <ArbitrumTransitCard usdc={arbitrumUsdc} eth={arbitrumEth} onChanged={refresh} onSubmitted={add} />
       {transfers.length > 0 && (
         <div className="glass-card">
           <div className="card-head">

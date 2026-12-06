@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { motion } from 'motion/react';
-import { useMarkets, type Market } from '../markets/context';
+import { useMarkets, type Market, type MarketCategory } from '../markets/context';
 import { CoinIcon } from '../components/CoinIcon';
+import { Tabs } from '../components/Tabs';
 import { Flash } from '../components/Flash';
 import { coinToMarket } from '../lib/hyperliquid';
 import { formatCompactUsd, formatPercent, formatPrice } from '../lib/format';
@@ -18,20 +19,37 @@ const COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'funding', label: 'Funding (1h)' },
 ];
 
+type CategoryTab = 'all' | MarketCategory;
+
+const CATEGORY_TABS: { value: CategoryTab; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'crypto', label: 'Crypto' },
+  { value: 'stocks', label: 'Stocks' },
+  { value: 'tradfi', label: 'TradFi' },
+];
+
+function toCategoryTab(value: string | null): CategoryTab {
+  return CATEGORY_TABS.some((t) => t.value === value) ? (value as CategoryTab) : 'all';
+}
+
 export function MarketsPage() {
   const { markets, loading } = useMarkets();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const category = toCategoryTab(params.get('category'));
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'dayNtlVlm', desc: true });
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = markets.filter((m) => m.coin.toLowerCase().includes(q));
+    const filtered = markets.filter(
+      (m) => (category === 'all' || m.category === category) && m.symbol.toLowerCase().includes(q),
+    );
     const dir = sort.desc ? -1 : 1;
     return filtered.sort((a: Market, b: Market) =>
-      sort.key === 'coin' ? a.coin.localeCompare(b.coin) * dir : (a[sort.key] - b[sort.key]) * dir,
+      sort.key === 'coin' ? a.symbol.localeCompare(b.symbol) * dir : (a[sort.key] - b[sort.key]) * dir,
     );
-  }, [markets, query, sort]);
+  }, [markets, category, query, sort]);
 
   const totals = useMemo(
     () => ({
@@ -58,6 +76,15 @@ export function MarketsPage() {
           onChange={(event) => setQuery(event.target.value)}
         />
       </div>
+
+      <Tabs
+        id="markets-category"
+        className="markets-tabs"
+        fill={false}
+        tabs={CATEGORY_TABS}
+        value={category}
+        onChange={(value) => setParams(value === 'all' ? {} : { category: value }, { replace: true })}
+      />
 
       <div className="glass-card">
         <table className="data-table markets-table">

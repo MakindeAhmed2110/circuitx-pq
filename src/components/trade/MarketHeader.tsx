@@ -110,7 +110,7 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
             </span>
             <span className="asset-sub">
               <span className="t-b3">{symbol}</span>
-              <span className="t-b3 muted">Perpetual · Hyperliquid</span>
+              <span className="t-b3 muted">Perpetual</span>
             </span>
           </span>
         </button>

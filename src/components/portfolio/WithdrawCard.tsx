@@ -11,9 +11,9 @@ import type { Transfer } from '../../hooks/useTransfers';
 
 const HYPERLIQUID_WITHDRAW_FEE = 1;
 const MIN_WITHDRAW = 2;
-const MIN_BRIDGE = 2;
+export const MIN_BRIDGE = 2;
 /** Comfortably covers an approve plus a bridge deposit on Arbitrum. */
-const MIN_GAS_ETH = 0.00002;
+export const MIN_GAS_ETH = 0.00002;
 
 export function WithdrawCard({
   arbitrumUsdc,

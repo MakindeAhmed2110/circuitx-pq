@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { info, subscriptions } from '../lib/hyperliquid';
 import { num } from '../lib/format';
 import { useSubscription } from './useSubscription';
@@ -58,26 +58,58 @@ const INTERVAL_MS: Record<CandleInterval, number> = {
   '1d': 86_400_000,
 };
 
-function cumulative(levels: { px: string; sz: string }[]): BookLevel[] {
+/** Hyperliquid's l2Book WebSocket can go many seconds between pushes, so the REST snapshot is polled too. */
+const BOOK_POLL_MS = 700;
+/** Hyperliquid prices carry at most 5 significant figures, so only at 5 do raw bbo prices line up with book levels. */
+const RAW_SIG_FIGS = 5;
+
+interface RawLevel {
+  px: number;
+  sz: number;
+}
+
+interface RawBook {
+  time: number;
+  bids: RawLevel[];
+  asks: RawLevel[];
+}
+
+interface Bbo {
+  time: number;
+  bid: RawLevel | null;
+  ask: RawLevel | null;
+}
+
+type WireLevel = { px: string; sz: string };
+
+function toRawBook(event: { time: number; levels: [WireLevel[], WireLevel[]] }): RawBook {
+  const parse = (levels: WireLevel[]) => levels.map((l) => ({ px: num(l.px), sz: num(l.sz) }));
+  return { time: event.time, bids: parse(event.levels[0]), asks: parse(event.levels[1]) };
+}
+
+function cumulative(levels: RawLevel[]): BookLevel[] {
   let total = 0;
   return levels.slice(0, BOOK_DEPTH).map((level) => {
-    const sz = num(level.sz);
-    total += sz;
-    return { px: num(level.px), sz, total };
+    total += level.sz;
+    return { px: level.px, sz: level.sz, total };
   });
 }
 
-function fromBookEvent(event: { levels: [{ px: string; sz: string }[], { px: string; sz: string }[]] }): OrderBook {
-  const [bids, asks] = event.levels;
-  const bestBid = num(bids[0]?.px);
-  const bestAsk = num(asks[0]?.px);
+/** Replaces the top of one side with the newer best price, dropping levels it has crossed. */
+function withTop(levels: RawLevel[], top: RawLevel | null, side: 'bid' | 'ask'): RawLevel[] {
+  if (!top) return levels;
+  const behind = levels.filter((l) => (side === 'bid' ? l.px < top.px : l.px > top.px));
+  return [top, ...behind];
+}
+
+function composeBook(raw: RawBook, bbo: Bbo | null): OrderBook {
+  const fresh = bbo && bbo.time >= raw.time ? bbo : null;
+  const bids = cumulative(withTop(raw.bids, fresh?.bid ?? null, 'bid'));
+  const asks = cumulative(withTop(raw.asks, fresh?.ask ?? null, 'ask'));
+  const bestBid = bids[0]?.px ?? 0;
+  const bestAsk = asks[0]?.px ?? 0;
   const spread = bestBid && bestAsk ? bestAsk - bestBid : 0;
-  return {
-    bids: cumulative(bids),
-    asks: cumulative(asks),
-    spread,
-    spreadPct: bestAsk ? (spread / bestAsk) * 100 : 0,
-  };
+  return { bids, asks, spread, spreadPct: bestAsk ? (spread / bestAsk) * 100 : 0 };
 }
 
 export function useAssetCtx(coin: string): AssetCtx | null {
@@ -105,27 +137,55 @@ export function useAssetCtx(coin: string): AssetCtx | null {
 }
 
 export function useOrderBook(coin: string, nSigFigs: 2 | 3 | 4 | 5): OrderBook | null {
-  const [book, setBook] = useState<OrderBook | null>(null);
+  const [raw, setRaw] = useState<RawBook | null>(null);
+  const [bbo, setBbo] = useState<Bbo | null>(null);
+  const keep = (next: RawBook) => setRaw((current) => (current && current.time > next.time ? current : next));
 
   useEffect(() => {
     let cancelled = false;
-    setBook(null);
-    info
-      .l2Book({ coin, nSigFigs })
-      .then((snap) => {
-        if (!cancelled && snap?.levels) setBook(fromBookEvent(snap));
-      })
-      .catch(() => undefined);
+    let timer: number | undefined;
+    let controller: AbortController | undefined;
+    setRaw(null);
+    setBbo(null);
+
+    const poll = async () => {
+      if (document.visibilityState === 'visible') {
+        controller = new AbortController();
+        try {
+          const snap = await info.l2Book({ coin, nSigFigs }, controller.signal);
+          if (!cancelled && snap?.levels) keep(toRawBook(snap));
+        } catch {
+          // A missed poll is covered by the next one and by the WebSocket feeds.
+        }
+      }
+      if (!cancelled) timer = window.setTimeout(poll, BOOK_POLL_MS);
+    };
+    void poll();
     return () => {
       cancelled = true;
+      controller?.abort();
+      window.clearTimeout(timer);
     };
   }, [coin, nSigFigs]);
 
+  useSubscription(() => subscriptions.l2Book({ coin, nSigFigs }, (event) => keep(toRawBook(event))), [coin, nSigFigs]);
+
   useSubscription(
-    () => subscriptions.l2Book({ coin, nSigFigs }, (event) => setBook(fromBookEvent(event))),
+    nSigFigs === RAW_SIG_FIGS
+      ? () =>
+          subscriptions.bbo({ coin }, (event) => {
+            const [bid, ask] = event.bbo;
+            setBbo({
+              time: event.time,
+              bid: bid ? { px: num(bid.px), sz: num(bid.sz) } : null,
+              ask: ask ? { px: num(ask.px), sz: num(ask.sz) } : null,
+            });
+          })
+      : null,
     [coin, nSigFigs],
   );
-  return book;
+
+  return useMemo(() => (raw ? composeBook(raw, nSigFigs === RAW_SIG_FIGS ? bbo : null) : null), [raw, bbo, nSigFigs]);
 }
 
 export function useTrades(coin: string): Trade[] {

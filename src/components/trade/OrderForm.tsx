@@ -497,7 +497,7 @@ export function MarketStats({ market, ctx }: { market: Market | undefined; ctx: 
   ];
 
   const rows = [
-    ['Settlement', 'USDC · Hyperliquid'],
+    ['Settlement', 'USDC'],
     ['Funding', 'Hourly'],
     ['Fees', '0.045% / 0.015%'],
   ];

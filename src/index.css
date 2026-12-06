@@ -1514,7 +1514,7 @@ p {
   transform: translateY(-50%);
   border-left: 3px solid;
   pointer-events: none;
-  transition: width 0.3s ease-out;
+  transition: width 0.18s ease-out;
 }
 
 .book-row.ask .depth-bar {
@@ -2822,6 +2822,38 @@ p {
   font-weight: 700;
 }
 
+.arbitrum-wallet {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.arbitrum-token {
+  gap: 16px;
+  padding: 10px 10px 10px 14px;
+}
+
+.sw-action.arbitrum-bridge {
+  height: 38px;
+  padding-right: 16px;
+}
+
+.sw-action.arbitrum-bridge .spinner {
+  margin: 0 6px;
+}
+
+@media (max-width: 640px) {
+  .arbitrum-token {
+    flex-wrap: wrap;
+  }
+
+  .sw-action.arbitrum-bridge {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 .modal.wallet-modal {
   max-width: 440px;
   max-height: calc(100dvh - 40px);
@@ -3471,5 +3503,79 @@ p {
 
   .nav {
     display: none;
+  }
+
+  .footer {
+    display: none;
+  }
+}
+
+.bottom-nav {
+  display: none;
+  flex-shrink: 0;
+  justify-content: space-around;
+  align-items: stretch;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(10, 11, 13, 0.92);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.bn-item {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 0 6px;
+  color: rgba(255, 255, 255, 0.42);
+  transition: color 0.2s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bn-item.active {
+  color: #fff;
+}
+
+.bn-glow {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 28px;
+  height: 2px;
+  margin-left: -14px;
+  border-radius: 2px;
+  background: var(--aqua);
+  box-shadow:
+    0 0 12px rgba(19, 221, 197, 0.8),
+    0 8px 22px 6px rgba(19, 221, 197, 0.14);
+}
+
+.bn-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.bn-item.active .bn-icon {
+  filter: drop-shadow(0 0 6px rgba(19, 221, 197, 0.35));
+}
+
+.bn-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.2px;
+}
+
+.markets-tabs {
+  margin-bottom: 16px;
+}
+
+@media (max-width: 1023px) {
+  .bottom-nav {
+    display: flex;
   }
 }
