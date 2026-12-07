@@ -7,6 +7,7 @@ type Hex = `0x${string}`;
 type OrderParams = Parameters<ExchangeClient['order']>[0];
 type CancelParams = Parameters<ExchangeClient['cancel']>[0];
 type LeverageParams = Parameters<ExchangeClient['updateLeverage']>[0];
+type TransferParams = Parameters<ExchangeClient['usdClassTransfer']>[0];
 type SignTypedDataInput = Parameters<
   ReturnType<ReturnType<ReturnType<typeof privy>['wallets']>['ethereum']>['signTypedData']
 >[1];
@@ -100,6 +101,11 @@ export const handleExchange = withErrors(async (request) => {
           isCross: params.isCross as LeverageParams['isCross'],
           leverage: params.leverage as LeverageParams['leverage'],
         });
+      case 'usdClassTransfer':
+        return await exchange.usdClassTransfer({
+          amount: String(params.amount),
+          toPerp: Boolean(params.toPerp),
+        } as TransferParams);
       case 'withdraw':
         // Withdrawals always land on the user's own trading address on Arbitrum.
         return await exchange.withdraw3({ destination: wallet.address as Hex, amount: String(params.amount) });

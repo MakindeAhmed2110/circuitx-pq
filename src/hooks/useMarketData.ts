@@ -118,17 +118,18 @@ export function useAssetCtx(coin: string): AssetCtx | null {
   useSubscription(
     () =>
       subscriptions.activeAssetCtx({ coin }, (event) => {
-        if (!('funding' in event.ctx)) return;
+        if (!coin) return;
         const c = event.ctx;
+        const perp = 'funding' in c;
         setCtx({
           markPx: num(c.markPx),
-          oraclePx: num(c.oraclePx),
+          oraclePx: perp ? num(c.oraclePx) : num(c.markPx),
           midPx: num(c.midPx ?? c.markPx),
           prevDayPx: num(c.prevDayPx),
           dayNtlVlm: num(c.dayNtlVlm),
-          openInterest: num(c.openInterest),
-          funding: num(c.funding),
-          premium: num(c.premium),
+          openInterest: perp ? num(c.openInterest) : 0,
+          funding: perp ? num(c.funding) : 0,
+          premium: perp ? num(c.premium) : 0,
         });
       }),
     [coin],
@@ -230,6 +231,11 @@ export function useCandles(coin: string, interval: CandleInterval) {
   const [latest, setLatest] = useState<Candle | null>(null);
 
   useEffect(() => {
+    if (!coin) {
+      setHistory(null);
+      setLatest(null);
+      return;
+    }
     let cancelled = false;
     setHistory(null);
     setLatest(null);
@@ -243,7 +249,10 @@ export function useCandles(coin: string, interval: CandleInterval) {
     };
   }, [coin, interval]);
 
-  useSubscription(() => subscriptions.candle({ coin, interval }, (c) => setLatest(toCandle(c))), [coin, interval]);
+  useSubscription(
+    coin ? () => subscriptions.candle({ coin, interval }, (c) => setLatest(toCandle(c))) : null,
+    [coin, interval],
+  );
   return { history, latest };
 }
 

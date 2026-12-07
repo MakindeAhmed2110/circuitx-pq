@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 
 export type MarketCategory = 'crypto' | 'stocks' | 'tradfi';
+export type Product = 'perp' | 'spot';
 
 export interface Market {
   /** Hyperliquid coin id; builder-deployed markets are prefixed with their dex, e.g. `xyz:TSLA`. */
@@ -24,9 +25,33 @@ export interface Market {
   funding: number;
 }
 
+export type SpotVenue = 'hyperliquid' | 'avnu';
+
+/** Spot pair: Hyperliquid CLOB or Starknet AVNU (STRK). */
+export interface SpotMarket {
+  /** Order-book coin: `PURR/USDC` / `@<index>` on HL, or `avnu:STRK` on Starknet. */
+  coin: string;
+  /** Base ticker, e.g. `HYPE` or `STRK`. */
+  symbol: string;
+  base: string;
+  quote: string;
+  venue: SpotVenue;
+  /** Exchange asset id (`10000 + spotInfo.index`). Unused for AVNU. */
+  index: number;
+  baseToken: number;
+  szDecimals: number;
+  markPx: number;
+  midPx: number;
+  prevDayPx: number;
+  change24h: number;
+  dayNtlVlm: number;
+}
+
 export interface MarketsState {
   markets: Market[];
   byCoin: Map<string, Market>;
+  spotMarkets: SpotMarket[];
+  spotByCoin: Map<string, SpotMarket>;
   loading: boolean;
   error: string | null;
 }

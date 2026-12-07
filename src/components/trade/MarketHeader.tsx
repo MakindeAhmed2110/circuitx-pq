@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'motion/react';
 import caretDown from '../../assets/icons/caret-down.svg';
-import type { Market } from '../../markets/context';
+import type { Market, SpotMarket } from '../../markets/context';
 import type { AssetCtx } from '../../hooks/useMarketData';
+import { fetchAvnuTokenStats } from '../../services/avnuMarket';
 import { formatCompactUsd, formatCountdown, formatPercent, formatPrice } from '../../lib/format';
 import { CoinIcon } from '../CoinIcon';
 import { Flash } from '../Flash';
@@ -46,12 +47,20 @@ function StatGroup({ stats }: { stats: Stat[] }) {
   );
 }
 
-export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx: AssetCtx | null }) {
+export function MarketHeader({
+  market,
+  spot,
+  ctx,
+}: {
+  market: Market | undefined;
+  spot?: SpotMarket;
+  ctx: AssetCtx | null;
+}) {
   const [picking, setPicking] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const countdown = useFundingCountdown();
-  const coin = market?.coin ?? '-';
-  const symbol = market?.symbol ?? coin;
+  const coin = spot?.symbol ?? market?.coin ?? '-';
+  const symbol = spot?.symbol ?? market?.symbol ?? coin;
 
   useEffect(() => {
     if (!picking) return;
@@ -67,20 +76,53 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
     };
   }, [picking]);
 
-  const mark = ctx?.markPx ?? market?.markPx ?? 0;
-  const prev = ctx?.prevDayPx ?? market?.prevDayPx ?? 0;
-  const change = prev ? ((mark - prev) / prev) * 100 : 0;
+  const [avnuVol, setAvnuVol] = useState<number | null>(null);
+  const [avnuChangePct, setAvnuChangePct] = useState<number | null>(null);
+  const [avnuChangeAbs, setAvnuChangeAbs] = useState<number | null>(null);
+  const [avnuPx, setAvnuPx] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (spot?.venue !== 'avnu') return;
+    let cancelled = false;
+    const load = () =>
+      fetchAvnuTokenStats()
+        .then((stats) => {
+          if (cancelled) return;
+          const px = stats.starknet.usd;
+          const pct = stats.starknet.usdPriceChangePercentage24h;
+          // Impulse `usdPriceChange24h` is the prior mark, not Δ — derive absolute change from %.
+          const abs =
+            pct != null && Number.isFinite(pct) && px > 0 ? px - px / (1 + pct / 100) : null;
+          setAvnuPx(px);
+          setAvnuVol(stats.starknet.usdTradingVolume24h);
+          setAvnuChangePct(pct);
+          setAvnuChangeAbs(abs);
+        })
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [spot?.venue]);
+
+  const mark = avnuPx ?? spot?.midPx ?? ctx?.markPx ?? market?.markPx ?? 0;
+  const prev = spot?.prevDayPx ?? ctx?.prevDayPx ?? market?.prevDayPx ?? 0;
+  const change = avnuChangePct ?? (prev ? ((mark - prev) / prev) * 100 : 0);
+  const changeAbs = avnuChangeAbs ?? mark - prev;
   const funding = (ctx?.funding ?? market?.funding ?? 0) * 100;
+  const volume = avnuVol ?? spot?.dayNtlVlm ?? ctx?.dayNtlVlm ?? market?.dayNtlVlm ?? 0;
 
   const marketStats: Stat[] = [
     { label: 'Mark', value: formatPrice(mark), flash: mark },
     { label: 'Oracle', value: formatPrice(ctx?.oraclePx ?? market?.oraclePx), optional: true },
     {
       label: '24h change',
-      value: `${formatPrice(mark - prev)}/${formatPercent(change)}`,
+      value: `${formatPrice(changeAbs)}/${formatPercent(change)}`,
       tone: change >= 0 ? 'up' : 'down',
     },
-    { label: '24h volume', value: formatCompactUsd(ctx?.dayNtlVlm ?? market?.dayNtlVlm), optional: true },
+    { label: '24h volume', value: formatCompactUsd(volume), optional: true },
     {
       label: 'Open interest',
       value: formatCompactUsd((ctx?.openInterest ?? 0) * mark || market?.openInterestUsd),
@@ -105,23 +147,29 @@ export function MarketHeader({ market, ctx }: { market: Market | undefined; ctx:
           <CoinIcon coin={coin} size={48} />
           <span className="asset-titles">
             <span className="asset-title">
-              <span className="t-h2">{symbol}-USD</span>
+              <span className="t-h2">{spot ? `${symbol}-USDC` : `${symbol}-USD`}</span>
               <img src={caretDown} alt="" className={picking ? 'caret open' : 'caret'} />
             </span>
             <span className="asset-sub">
               <span className="t-b3">{symbol}</span>
-              <span className="t-b3 muted">Perpetual</span>
+              <span className="t-b3 muted">{spot?.venue === 'avnu' ? 'Spot · AVNU' : spot ? 'Spot' : 'Perpetual'}</span>
             </span>
           </span>
         </button>
-        <AnimatePresence>{picking && <MarketSelector current={coin} onClose={() => setPicking(false)} />}</AnimatePresence>
+        <AnimatePresence>
+          {picking && <MarketSelector current={spot?.coin ?? market?.coin ?? ''} product={spot ? 'spot' : 'perp'} onClose={() => setPicking(false)} />}
+        </AnimatePresence>
       </div>
 
       <div className="stats-scroll">
         <div className="stats-bar">
-          <StatGroup stats={marketStats} />
-          <span className="stats-divider" aria-hidden />
-          <StatGroup stats={fundingStats} />
+          <StatGroup stats={spot ? marketStats.filter((s) => s.label !== 'Oracle' && s.label !== 'Open interest') : marketStats} />
+          {!spot && (
+            <>
+              <span className="stats-divider" aria-hidden />
+              <StatGroup stats={fundingStats} />
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -5,8 +5,8 @@ import searchIcon from '../../assets/icons/magnifying-glass.svg';
 import starIcon from '../../assets/icons/star.svg';
 import starFilledIcon from '../../assets/icons/star-filled.svg';
 import caretUpDown from '../../assets/icons/caret-up-down.svg';
-import { useMarkets, type Market, type MarketCategory } from '../../markets/context';
-import { coinToMarket } from '../../lib/hyperliquid';
+import { useMarkets, type Market, type MarketCategory, type Product, type SpotMarket } from '../../markets/context';
+import { coinToMarket, spotToMarket } from '../../lib/hyperliquid';
 import { formatCompactUsd, formatPercent, formatPrice } from '../../lib/format';
 import { CoinIcon } from '../CoinIcon';
 import { Flash } from '../Flash';
@@ -83,13 +83,15 @@ function Star({ on, onToggle, label }: { on: boolean; onToggle: () => void; labe
 
 function MarketRow({
   market,
+  spot,
   active,
   favourite,
   order,
   onSelect,
   onToggleFavourite,
 }: {
-  market: Market;
+  market: Market | SpotMarket;
+  spot: boolean;
   active: boolean;
   favourite: boolean;
   order: number;
@@ -112,9 +114,10 @@ function MarketRow({
     >
       <span className="ms-market">
         <Star on={favourite} onToggle={onToggleFavourite} label={market.symbol} />
-        <CoinIcon coin={market.coin} size={19} />
-        <span className="ms-name">{market.symbol}-PERP</span>
-        <span className="ms-lev">{market.maxLeverage}x</span>
+        <CoinIcon coin={spot ? market.symbol : market.coin} size={19} />
+        <span className="ms-name">{spot ? `${market.symbol}-USDC` : `${market.symbol}-PERP`}</span>
+        {spot && 'venue' in market && market.venue === 'avnu' && <span className="ms-lev">AVNU</span>}
+        {!spot && 'maxLeverage' in market && <span className="ms-lev">{market.maxLeverage}x</span>}
       </span>
       <Flash value={market.midPx} className="ms-cell">
         {usd(market.midPx)}
@@ -128,8 +131,8 @@ function MarketRow({
   );
 }
 
-export function MarketSelector({ current, onClose }: { current: string; onClose: () => void }) {
-  const { markets, loading } = useMarkets();
+export function MarketSelector({ current, product = 'perp', onClose }: { current: string; product?: Product; onClose: () => void }) {
+  const { markets, spotMarkets, loading } = useMarkets();
   const navigate = useNavigate();
   const { favourites, toggle } = useFavourites();
   const [query, setQuery] = useState('');
@@ -139,19 +142,25 @@ export function MarketSelector({ current, onClose }: { current: string; onClose:
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const dir = sort.desc ? -1 : 1;
-    return markets
-      .filter((m) => {
-        if (tab === 'favourites' && !favourites.has(m.coin)) return false;
-        if (tab !== 'favourites' && tab !== 'all' && m.category !== tab) return false;
-        return !q || m.symbol.toLowerCase().includes(q);
-      })
-      .sort((a, b) =>
-        sort.key === 'symbol' ? a.symbol.localeCompare(b.symbol) * dir : (a[sort.key] - b[sort.key]) * dir,
-      );
-  }, [markets, favourites, query, tab, sort]);
+    const by = <T extends { symbol: string; midPx: number; change24h: number; dayNtlVlm: number }>(list: T[]) =>
+      [...list]
+        .filter((m) => !q || m.symbol.toLowerCase().includes(q))
+        .sort((a, b) => (sort.key === 'symbol' ? a.symbol.localeCompare(b.symbol) * dir : (a[sort.key] - b[sort.key]) * dir));
+    const list: (Market | SpotMarket)[] =
+      product === 'spot'
+        ? by(spotMarkets.filter((m) => tab !== 'favourites' || favourites.has(m.coin)))
+        : by(
+            markets.filter((m) => {
+              if (tab === 'favourites' && !favourites.has(m.coin)) return false;
+              if (tab !== 'favourites' && tab !== 'all' && m.category !== tab) return false;
+              return true;
+            }),
+          );
+    return list;
+  }, [markets, spotMarkets, favourites, query, tab, sort, product]);
 
-  const select = (coin: string) => {
-    navigate(`/trade/${coinToMarket(coin)}`);
+  const select = (market: Market | SpotMarket) => {
+    navigate(product === 'spot' ? `/trade/${spotToMarket(market.symbol)}` : `/trade/${coinToMarket(market.coin)}`);
     onClose();
   };
 
@@ -176,7 +185,7 @@ export function MarketSelector({ current, onClose }: { current: string; onClose:
       </label>
 
       <div className="ms-tabs" role="tablist">
-        {TABS.map((t) => (
+        {(product === 'spot' ? TABS.filter((t) => t.id === 'favourites' || t.id === 'all') : TABS).map((t) => (
           <button
             key={t.id}
             type="button"
@@ -243,9 +252,10 @@ export function MarketSelector({ current, onClose }: { current: string; onClose:
                 key={m.coin}
                 market={m}
                 order={i}
-                active={m.coin === current}
+                active={m.coin === current || ('symbol' in m && product === 'spot' && m.symbol === current)}
                 favourite={favourites.has(m.coin)}
-                onSelect={() => select(m.coin)}
+                spot={product === 'spot'}
+                onSelect={() => select(m)}
                 onToggleFavourite={() => toggle(m.coin)}
               />
             ))}

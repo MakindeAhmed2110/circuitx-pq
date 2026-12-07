@@ -6,7 +6,7 @@ import { MarketsPage } from './pages/MarketsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PortfolioPage } from './pages/PortfolioPage';
 import { TradePage } from './pages/TradePage';
-import { DEFAULT_MARKET } from './lib/hyperliquid';
+import { DEFAULT_MARKET, DEFAULT_SPOT_MARKET, marketToSpot } from './lib/hyperliquid';
 
 export const router = createBrowserRouter([
   {
@@ -17,6 +17,13 @@ export const router = createBrowserRouter([
       { index: true, loader: () => redirect(`/trade/${DEFAULT_MARKET}`) },
       { path: 'trade', loader: () => redirect(`/trade/${DEFAULT_MARKET}`) },
       { path: 'trade/:market', Component: TradePage },
+      {
+        path: 'spot/:market',
+        loader: ({ params }) => {
+          const spot = marketToSpot(params.market ?? '');
+          return redirect(spot ? `/trade/${params.market}` : `/trade/${DEFAULT_SPOT_MARKET}`);
+        },
+      },
       { path: 'markets', Component: MarketsPage },
       { path: 'portfolio', Component: PortfolioPage },
       { path: 'docs', Component: DocsPage },

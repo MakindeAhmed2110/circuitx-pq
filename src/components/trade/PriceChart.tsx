@@ -14,6 +14,7 @@ import {
 import tagNotch from '../../assets/icons/tag-notch.svg';
 import { Tabs } from '../Tabs';
 import { useCandles, type Candle, type CandleInterval } from '../../hooks/useMarketData';
+import { useStrkCandles } from '../../hooks/useAvnuMarketData';
 import { MAX_PRICE_DECIMALS, coinSymbol } from '../../lib/hyperliquid';
 import { formatPercent, formatPrice } from '../../lib/format';
 
@@ -89,11 +90,24 @@ function Legend({ candle }: { candle: Candle | null }) {
   );
 }
 
-export function PriceChart({ coin, szDecimals }: { coin: string; szDecimals: number }) {
+export function PriceChart({
+  coin,
+  szDecimals,
+  feed = 'hyperliquid',
+}: {
+  coin: string;
+  szDecimals: number;
+  /** STRK spot uses CoinMarketCap (AVNU impulse fallback). */
+  feed?: 'hyperliquid' | 'cmc';
+}) {
   const [interval, setTimeframe] = useState<CandleInterval>('15m');
   const [kind, setKind] = useState<ChartKind>('candles');
   const [hovered, setHovered] = useState<Candle | null>(null);
-  const { history, latest } = useCandles(coin, interval);
+  const hl = useCandles(feed === 'hyperliquid' ? coin : '', interval);
+  const cmc = useStrkCandles(interval, feed === 'cmc');
+  const history = feed === 'cmc' ? cmc.history : hl.history;
+  const latest = feed === 'cmc' ? cmc.latest : hl.latest;
+  const feedLabel = feed === 'cmc' ? (cmc.source === 'avnu' ? 'AVNU' : 'CMC') : 'HL';
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const candles = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -206,7 +220,13 @@ export function PriceChart({ coin, szDecimals }: { coin: string; szDecimals: num
 
   return (
     <div className="chart-panel">
-      <ChartTag parts={[`${coinSymbol(coin)}-USD`, interval, 'starknet']} />
+      <ChartTag parts={[`${coinSymbol(coin)}-USD`, interval, feed === 'cmc' ? 'STARKNET' : feedLabel]} />
+      {feed === 'cmc' && (
+        <p className="chart-venue-note t-b3 muted">
+          Starknet spot. STRK buys and sells route through AVNU. Chart candles from{' '}
+          {cmc.source === 'avnu' ? 'AVNU' : 'CoinMarketCap'}.
+        </p>
+      )}
       <div className="chart-box">
         <div className="chart-top">
           <Tabs

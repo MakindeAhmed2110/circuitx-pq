@@ -67,20 +67,21 @@ interface Item {
   label: string;
   to: string;
   Icon: Icon;
-  isActive: (section: string, category: string | null) => boolean;
+  isActive: (section: string, category: string | null, spot: boolean) => boolean;
 }
 
 const marketsTab = (category: MarketCategory) => (section: string, current: string | null) =>
   section === 'markets' && current === category;
 
 const ITEMS: Item[] = [
-  { id: 'perps', label: 'Perps', to: '/trade', Icon: PerpsIcon, isActive: (s) => s === 'trade' || s === '' },
+  { id: 'perps', label: 'Perps', to: '/trade', Icon: PerpsIcon, isActive: (s, _c, spot) => (s === 'trade' || s === '') && !spot },
+  { id: 'spot', label: 'Spot', to: '/trade/STRK-USDC', Icon: MarketsIcon, isActive: (_s, _c, spot) => spot },
   {
     id: 'markets',
     label: 'Markets',
     to: '/markets',
     Icon: MarketsIcon,
-    isActive: (s, c) => s === 'markets' && (c === null || c === 'crypto'),
+    isActive: (s, c) => s === 'markets' && (c === null || c === 'crypto' || c === 'spot'),
   },
   { id: 'stocks', label: 'Stocks', to: '/markets?category=stocks', Icon: StocksIcon, isActive: marketsTab('stocks') },
   { id: 'tradfi', label: 'TradFi', to: '/markets?category=tradfi', Icon: TradFiIcon, isActive: marketsTab('tradfi') },
@@ -92,11 +93,12 @@ export function BottomNav() {
   const { pathname, search } = useLocation();
   const section = pathname.split('/')[1] ?? '';
   const category = new URLSearchParams(search).get('category');
+  const spot = /-USDC$/i.test(pathname);
 
   return (
     <nav className="bottom-nav" aria-label="Primary">
       {ITEMS.map(({ id, label, to, Icon, isActive }) => {
-        const active = isActive(section, category);
+        const active = isActive(section, category, spot);
         return (
           <Link key={id} to={to} className={active ? 'bn-item active' : 'bn-item'} aria-current={active ? 'page' : undefined}>
             {active && (

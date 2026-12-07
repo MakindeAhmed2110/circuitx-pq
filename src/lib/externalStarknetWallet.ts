@@ -160,7 +160,7 @@ export function wrapExternalStarknetWallet(account: Account): WalletInterface {
     },
 
     async prepareSwap() {
-      throw new Error('Swaps from an external Starknet wallet are not supported yet — deposit USDC instead');
+      throw new Error('Use Spot → STRK (AVNU) to swap from an external Starknet wallet');
     },
   };
 

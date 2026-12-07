@@ -1185,6 +1185,14 @@ p {
   background: #000;
 }
 
+.chart-venue-note {
+  margin: 6px 0 8px;
+  max-width: 62ch;
+  line-height: 1.35;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
 .chart-box {
   position: relative;
   width: 100%;

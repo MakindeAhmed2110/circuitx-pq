@@ -7,7 +7,7 @@ import { CoinIcon } from '../CoinIcon';
 import { useAccount, type Position } from '../../hooks/useAccount';
 import { useMarkets } from '../../markets/context';
 import { useWallet } from '../../wallet/context';
-import { cancelOrder, closePosition } from '../../services/exchange';
+import { cancelOrder, closePosition, transferUsdc } from '../../services/exchange';
 import { formatDateTime, formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
 import { PnlShareModal, type PnlShareSnapshot } from './PnlShareModal';
 
@@ -275,6 +275,36 @@ export function AccountPanel() {
               </Link>
             </td>
           </tr>
+          {account.spotBalances.map((b) => (
+            <tr key={b.coin}>
+              <td>
+                <span className="asset-cell">
+                  <CoinIcon coin={b.coin} size={16} /> {b.coin}
+                  {b.coin === 'USDC' ? ' (spot)' : ''}
+                </span>
+              </td>
+              <td>{b.coin === 'USDC' ? formatUsd(b.total) : formatSize(b.total)}</td>
+              <td>{b.coin === 'USDC' ? formatUsd(b.available) : formatSize(b.available)}</td>
+              <td>{b.hold ? (b.coin === 'USDC' ? formatUsd(b.hold) : formatSize(b.hold)) : '-'}</td>
+              <td>
+                {b.coin === 'USDC' && b.available > 0 && accessToken && (
+                  <button
+                    className="row-btn"
+                    disabled={busy === 'to-perp'}
+                    onClick={() =>
+                      void run(
+                        'to-perp',
+                        () => transferUsdc(Math.floor(b.available * 100) / 100, false, accessToken),
+                        'Moved spot USDC to perps',
+                      )
+                    }
+                  >
+                    {busy === 'to-perp' ? 'Moving…' : 'To perps'}
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     );

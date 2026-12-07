@@ -1,5 +1,5 @@
 import { roundPrice, roundSize } from '../lib/hyperliquid';
-import type { Market } from '../markets/context';
+import type { Market, SpotMarket } from '../markets/context';
 import { callApi, type AccessToken } from './api';
 
 const MARKET_SLIPPAGE = 0.05;
@@ -37,7 +37,7 @@ export interface OrderRequest {
   stopLossPx?: number;
 }
 
-export function marketPrice(market: Market, isBuy: boolean): string {
+export function marketPrice(market: Pick<Market, 'midPx' | 'markPx' | 'szDecimals'>, isBuy: boolean): string {
   const reference = market.midPx || market.markPx;
   return roundPrice(reference * (isBuy ? 1 + MARKET_SLIPPAGE : 1 - MARKET_SLIPPAGE), market.szDecimals);
 }
@@ -133,6 +133,50 @@ export async function cancelOrder(asset: number, oid: number, accessToken: Acces
   );
   const error = firstError(response);
   if (error) throw new Error(error);
+}
+
+export interface SpotOrderRequest {
+  market: SpotMarket;
+  isBuy: boolean;
+  size: number;
+  kind: 'market' | 'limit';
+  limitPx?: number;
+}
+
+/** Spot shares the order action; the asset id is `10000 + spot index`, with no reduce-only or triggers. */
+export async function placeSpotOrder(request: SpotOrderRequest, accessToken: AccessToken): Promise<OrderStatus | string> {
+  const { market, isBuy, kind } = request;
+  const size = roundSize(request.size, market.szDecimals);
+  if (Number(size) <= 0) throw new Error('Order size is below the minimum for this market');
+
+  const price =
+    kind === 'limit'
+      ? (() => {
+          if (!request.limitPx) throw new Error('Enter a limit price');
+          return roundPrice(request.limitPx, market.szDecimals);
+        })()
+      : marketPrice(market, isBuy);
+
+  const response = await callApi<OrderResponse>(
+    '/api/hl/exchange',
+    {
+      type: 'order',
+      params: {
+        orders: [{ a: market.index, b: isBuy, p: price, s: size, r: false, t: { limit: { tif: kind === 'limit' ? 'Gtc' : 'FrontendMarket' } } }],
+        grouping: 'na',
+      },
+    },
+    accessToken,
+  );
+  const error = firstError(response);
+  if (error) throw new Error(error);
+  return response.response?.data?.statuses?.[0] ?? 'ok';
+}
+
+/** Move USDC between the perps margin balance and the spot balance. */
+export async function transferUsdc(amount: number, toSpot: boolean, accessToken: AccessToken) {
+  if (!(amount > 0)) throw new Error('Enter an amount');
+  await callApi('/api/hl/exchange', { type: 'usdClassTransfer', params: { amount: amount.toFixed(2), toPerp: !toSpot } }, accessToken);
 }
 
 export async function updateLeverage(asset: number, leverage: number, isCross: boolean, accessToken: AccessToken) {

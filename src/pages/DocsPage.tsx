@@ -65,8 +65,8 @@ export function DocsPage() {
           <section id="overview" className="docs-section glass-card">
             <h2>Overview</h2>
             <p>
-              CircuitX is a perpetual futures trading app. Deposit USDC from Starknet, trade crypto, stocks,
-              and TradFi markets, then withdraw back to Starknet.
+              CircuitX is a perpetual futures and spot trading app. Deposit USDC from Starknet, trade crypto,
+              stocks, and TradFi perps, or buy and sell spot pairs, then withdraw back to Starknet.
             </p>
             <p>
               The product is built toward post-quantum foundations on Starknet. A native post-quantum Starknet
@@ -88,7 +88,7 @@ export function DocsPage() {
                 Fund your account with <strong>USDC</strong> from your Starknet wallet (see Deposit).
               </li>
               <li>
-                Open <Link to="/trade">Perps</Link> and place a trade.
+                Open <Link to="/trade">Perps</Link> or <Link to="/trade/STRK-USDC">Spot</Link> (STRK via AVNU) and place a trade.
               </li>
             </ol>
           </section>
@@ -129,14 +129,21 @@ export function DocsPage() {
           <section id="markets" className="docs-section glass-card">
             <h2>Markets</h2>
             <p>
-              CircuitX lists crypto perps plus stocks and TradFi markets (indices, commodities, FX).
+              CircuitX lists crypto perps plus stocks and TradFi markets (indices, commodities, FX), Hyperliquid
+              spot pairs, and Starknet STRK spot via AVNU.
             </p>
             <ul>
               <li>
-                Browse everything on <Link to="/markets">Markets</Link>, or filter by Crypto, Stocks, and TradFi.
+                Browse everything on <Link to="/markets">Markets</Link>, or filter by Crypto, Stocks, TradFi, and Spot.
               </li>
               <li>Use the market selector on the trade page to search, favorite, and sort by volume or change.</li>
-              <li>On mobile, Stocks and TradFi are also available from the bottom navigation.</li>
+              <li>
+                <strong>STRK spot</strong> (default) buys on Starknet through AVNU with USDC, USDT, or WBTC in your
+                Starknet wallet. The chart uses CoinMarketCap candles; the book is AVNU depth. Bridge USDC from your
+                trading wallet with Layerswap when needed.
+              </li>
+              <li>Hyperliquid spot buys spend the HL spot USDC balance. Deposits land on perps; move USDC to HL spot from the order ticket or Balances.</li>
+              <li>On mobile, Spot, Stocks, and TradFi are also available from the bottom navigation.</li>
             </ul>
           </section>
 

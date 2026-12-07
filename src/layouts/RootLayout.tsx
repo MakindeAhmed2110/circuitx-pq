@@ -6,6 +6,7 @@ import { Toaster } from '../components/Toaster';
 import { useMarkets } from '../markets/context';
 const NAV = [
   { to: '/trade', label: 'Perps' },
+  { to: '/trade/STRK-USDC', label: 'Spot' },
   { to: '/markets', label: 'Markets' },
   { to: '/portfolio', label: 'Portfolio' },
   { to: '/docs', label: 'Docs' },
@@ -39,6 +40,7 @@ function Footer() {
 export function RootLayout() {
   const { pathname } = useLocation();
   const section = pathname.split('/')[1] ?? '';
+  const spot = /-USDC$/i.test(pathname);
 
   return (
     <div className="layout">
@@ -49,18 +51,26 @@ export function RootLayout() {
             <span className="brand-name">CircuitX</span>
           </Link>
           <nav className="nav">
-            {NAV.map(({ to, label }) => (
-              <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'nav-link t-b2 active' : 'nav-link t-b2')}>
-                {({ isActive }) => (
+            {NAV.map(({ to, label }) => {
+              const active =
+                label === 'Spot' ? spot : label === 'Perps' ? section === 'trade' && !spot : label === 'Markets' ? section === 'markets' : label === 'Portfolio' ? section === 'portfolio' : label === 'Docs' ? section === 'docs' : false;
+              return (
+              <NavLink
+                key={to}
+                to={to}
+                className={({ isActive }) => ((active ?? isActive) ? 'nav-link t-b2 active' : 'nav-link t-b2')}
+              >
+                {() => (
                   <>
                     {label}
-                    {isActive && (
+                    {active && (
                       <motion.span layoutId="nav-underline" className="nav-underline" transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} />
                     )}
                   </>
                 )}
               </NavLink>
-            ))}
+            );
+            })}
           </nav>
         </div>
         <div className="topnav-end">
@@ -69,7 +79,7 @@ export function RootLayout() {
       </header>
       <motion.main
         key={section}
-        className={section === 'trade' || section === '' ? 'main fixed' : 'main'}
+        className={section === 'trade' || section === 'spot' || section === '' ? 'main fixed' : 'main'}
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}

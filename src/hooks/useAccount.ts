@@ -22,6 +22,14 @@ export interface Position {
   leverageType: 'cross' | 'isolated';
 }
 
+export interface SpotBalance {
+  coin: string;
+  token: number;
+  total: number;
+  hold: number;
+  available: number;
+}
+
 export interface AccountData {
   ready: boolean;
   accountValue: number;
@@ -31,6 +39,7 @@ export interface AccountData {
   openOrders: OpenOrder[];
   fills: Fill[];
   spotUsdc: number;
+  spotBalances: SpotBalance[];
   refresh: () => void;
 }
 
@@ -126,6 +135,13 @@ export function useAccountData(): AccountData {
       openOrders,
       fills,
       spotUsdc: num(spot?.balances.find((b) => b.coin === 'USDC')?.total),
+      spotBalances: (spot?.balances ?? []).flatMap((b) => {
+        if (!('token' in b)) return [];
+        const total = num(b.total);
+        const hold = num(b.hold);
+        if (total <= 0) return [];
+        return [{ coin: b.coin, token: b.token, total, hold, available: Math.max(0, total - hold) }];
+      }),
       refresh,
     }),
     [user, state, openOrders, fills, spot, refresh],

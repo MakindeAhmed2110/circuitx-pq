@@ -5,7 +5,7 @@ import { useMarkets, type Market, type MarketCategory } from '../markets/context
 import { CoinIcon } from '../components/CoinIcon';
 import { Tabs } from '../components/Tabs';
 import { Flash } from '../components/Flash';
-import { coinToMarket } from '../lib/hyperliquid';
+import { coinToMarket, spotToMarket } from '../lib/hyperliquid';
 import { formatCompactUsd, formatPercent, formatPrice } from '../lib/format';
 
 type SortKey = 'coin' | 'midPx' | 'change24h' | 'dayNtlVlm' | 'openInterestUsd' | 'funding';
@@ -20,13 +20,14 @@ const COLUMNS: { key: SortKey; label: string; wide?: boolean }[] = [
   { key: 'funding', label: 'Funding (1h)', wide: true },
 ];
 
-type CategoryTab = 'all' | MarketCategory;
+type CategoryTab = 'all' | MarketCategory | 'spot';
 
 const CATEGORY_TABS: { value: CategoryTab; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'crypto', label: 'Crypto' },
   { value: 'stocks', label: 'Stocks' },
   { value: 'tradfi', label: 'TradFi' },
+  { value: 'spot', label: 'Spot' },
 ];
 
 function toCategoryTab(value: string | null): CategoryTab {
@@ -34,16 +35,17 @@ function toCategoryTab(value: string | null): CategoryTab {
 }
 
 export function MarketsPage() {
-  const { markets, loading } = useMarkets();
+  const { markets, spotMarkets, loading } = useMarkets();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const category = toCategoryTab(params.get('category'));
+  const spotMode = category === 'spot';
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'dayNtlVlm', desc: true });
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const filtered = markets.filter(
+    const filtered = (category === 'spot' ? [] : markets).filter(
       (m) => (category === 'all' || m.category === category) && m.symbol.toLowerCase().includes(q),
     );
     const dir = sort.desc ? -1 : 1;
@@ -52,12 +54,23 @@ export function MarketsPage() {
     );
   }, [markets, category, query, sort]);
 
+  const spotRows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const dir = sort.desc ? -1 : 1;
+    const value = (m: (typeof spotMarkets)[number]) =>
+      sort.key === 'midPx' || sort.key === 'change24h' || sort.key === 'dayNtlVlm' ? m[sort.key] : 0;
+    return spotMarkets
+      .filter((m) => m.symbol.toLowerCase().includes(q))
+      .sort((a, b) => (sort.key === 'coin' ? a.symbol.localeCompare(b.symbol) * dir : (value(a) - value(b)) * dir));
+  }, [spotMarkets, query, sort]);
+
   const totals = useMemo(
     () => ({
-      volume: markets.reduce((sum, m) => sum + m.dayNtlVlm, 0),
+      volume: (spotMode ? spotMarkets : markets).reduce((sum, m) => sum + m.dayNtlVlm, 0),
       oi: markets.reduce((sum, m) => sum + m.openInterestUsd, 0),
+      count: spotMode ? spotMarkets.length : markets.length,
     }),
-    [markets],
+    [markets, spotMarkets, spotMode],
   );
 
   return (
@@ -67,12 +80,14 @@ export function MarketsPage() {
           <h1 className="page-title">Markets</h1>
           <p className="muted markets-summary">
             <span>
-              {markets.length} markets · {formatCompactUsd(totals.volume)} vol
+              {totals.count} markets · {formatCompactUsd(totals.volume)} vol
             </span>
-            <span className="markets-summary-extra">
-              {' '}
-              · {formatCompactUsd(totals.oi)} open interest
-            </span>
+            {!spotMode && (
+              <span className="markets-summary-extra">
+                {' '}
+                · {formatCompactUsd(totals.oi)} open interest
+              </span>
+            )}
           </p>
         </div>
         <input
@@ -121,39 +136,73 @@ export function MarketsPage() {
                   </td>
                 </tr>
               ))}
-            {rows.map((m, i) => (
-              <motion.tr
-                key={m.coin}
-                className="clickable"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i, 20) * 0.015 }}
-                onClick={() => navigate(`/trade/${coinToMarket(m.coin)}`)}
-              >
-                <td>
-                  <span className="asset-cell">
-                    <CoinIcon coin={m.coin} size={22} />
-                    <strong>{m.symbol}-USD</strong>
-                    <span className="lev-chip">{m.maxLeverage}x</span>
-                  </span>
-                </td>
-                <td>
-                  <Flash value={m.midPx}>{formatPrice(m.midPx)}</Flash>
-                </td>
-                <td>
-                  <span className={`markets-change ${m.change24h >= 0 ? 'up' : 'down'}`}>
-                    {formatPercent(m.change24h)}
-                  </span>
-                  <span className="markets-vol-mobile muted">{formatCompactUsd(m.dayNtlVlm)} vol</span>
-                </td>
-                <td className="col-wide">{formatCompactUsd(m.dayNtlVlm)}</td>
-                <td className="col-wide">{formatCompactUsd(m.openInterestUsd)}</td>
-                <td className={`col-wide ${m.funding >= 0 ? 'up' : 'down'}`}>{formatPercent(m.funding * 100, 4)}</td>
-                <td className="col-wide">
-                  <span className="row-btn">Trade</span>
-                </td>
-              </motion.tr>
-            ))}
+            {spotMode
+              ? spotRows.map((m, i) => (
+                  <motion.tr
+                    key={m.coin}
+                    className="clickable"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(i, 20) * 0.015 }}
+                    onClick={() => navigate(`/trade/${spotToMarket(m.symbol)}`)}
+                  >
+                    <td>
+                      <span className="asset-cell">
+                        <CoinIcon coin={m.symbol} size={22} />
+                        <strong>{m.symbol}-USDC</strong>
+                        {m.venue === 'avnu' && <span className="lev-chip">AVNU</span>}
+                      </span>
+                    </td>
+                    <td>
+                      <Flash value={m.midPx}>{formatPrice(m.midPx)}</Flash>
+                    </td>
+                    <td>
+                      <span className={`markets-change ${m.change24h >= 0 ? 'up' : 'down'}`}>
+                        {formatPercent(m.change24h)}
+                      </span>
+                      <span className="markets-vol-mobile muted">{formatCompactUsd(m.dayNtlVlm)} vol</span>
+                    </td>
+                    <td className="col-wide">{formatCompactUsd(m.dayNtlVlm)}</td>
+                    <td className="col-wide">—</td>
+                    <td className="col-wide">—</td>
+                    <td className="col-wide">
+                      <span className="row-btn">Trade</span>
+                    </td>
+                  </motion.tr>
+                ))
+              : rows.map((m, i) => (
+                  <motion.tr
+                    key={m.coin}
+                    className="clickable"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: Math.min(i, 20) * 0.015 }}
+                    onClick={() => navigate(`/trade/${coinToMarket(m.coin)}`)}
+                  >
+                    <td>
+                      <span className="asset-cell">
+                        <CoinIcon coin={m.coin} size={22} />
+                        <strong>{m.symbol}-USD</strong>
+                        <span className="lev-chip">{m.maxLeverage}x</span>
+                      </span>
+                    </td>
+                    <td>
+                      <Flash value={m.midPx}>{formatPrice(m.midPx)}</Flash>
+                    </td>
+                    <td>
+                      <span className={`markets-change ${m.change24h >= 0 ? 'up' : 'down'}`}>
+                        {formatPercent(m.change24h)}
+                      </span>
+                      <span className="markets-vol-mobile muted">{formatCompactUsd(m.dayNtlVlm)} vol</span>
+                    </td>
+                    <td className="col-wide">{formatCompactUsd(m.dayNtlVlm)}</td>
+                    <td className="col-wide">{formatCompactUsd(m.openInterestUsd)}</td>
+                    <td className={`col-wide ${m.funding >= 0 ? 'up' : 'down'}`}>{formatPercent(m.funding * 100, 4)}</td>
+                    <td className="col-wide">
+                      <span className="row-btn">Trade</span>
+                    </td>
+                  </motion.tr>
+                ))}
           </tbody>
         </table>
       </div>

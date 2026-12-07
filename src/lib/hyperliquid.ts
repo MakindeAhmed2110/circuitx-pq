@@ -41,7 +41,49 @@ export function coinToMarket(coin: string): string {
   return `${coin}-USD`;
 }
 
+/** Default Starknet spot pair (AVNU). */
+export const DEFAULT_SPOT_MARKET = 'STRK-USDC';
+
+/** Spot routes use `STRK-USDC`. Canonical PURR is `PURR/USDC`; other books are `@<index>`. */
+export function spotToMarket(symbol: string): string {
+  return `${symbol}-USDC`;
+}
+
+export function marketToSpot(market: string): { symbol: string } | null {
+  const match = /^(.+)-USDC$/i.exec(market);
+  return match ? { symbol: match[1].toUpperCase() } : null;
+}
+
+/**
+ * Hyperliquid CDN icons are keyed by the underlying ticker (BTC.svg), not Unit / bridge
+ * wrappers (UBTC.svg). Missing paths return the SPA HTML shell with HTTP 200, so `<img>`
+ * shows a blank circle unless we alias first.
+ */
+const ICON_ALIASES: Record<string, string> = {
+  UBTC: 'BTC',
+  UETH: 'ETH',
+  USOL: 'SOL',
+  UFART: 'FARTCOIN',
+  UPUMP: 'PUMP',
+  UBONK: 'BONK',
+  UDOGE: 'DOGE',
+  UAVAX: 'AVAX',
+  UZEC: 'ZEC',
+  UENA: 'ENA',
+  UXPL: 'XPL',
+  UWLD: 'WLD',
+  UMON: 'MON',
+  UVIRT: 'VIRTUAL',
+  UUUSPX: 'SPX',
+  UANSEM: 'ANSEM',
+  USDT0: 'USDT',
+  ONEAR: 'NEAR',
+  HXMR: 'XMR',
+};
+
 /** Same-origin proxy — Hyperliquid CDN has no CORS, which breaks `<img crossOrigin>` + exports. */
 export function coinIcon(coin: string): string {
-  return `/coins/${coin}.svg`;
+  const symbol = coinSymbol(coin);
+  const icon = ICON_ALIASES[symbol] ?? symbol;
+  return `/coins/${icon}.svg`;
 }

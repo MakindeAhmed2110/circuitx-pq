@@ -12,6 +12,7 @@ const API_ROUTES: Record<string, [module: string, handler: string]> = {
   '/api/bridge/deposit': ['/server/layerswap.ts', 'handleBridgeDeposit'],
   '/api/bridge/withdraw': ['/server/layerswap.ts', 'handleBridgeWithdraw'],
   '/api/bridge/status': ['/server/layerswap.ts', 'handleBridgeStatus'],
+  '/api/cmc/ohlcv': ['/server/cmc.ts', 'handleCmcOhlcv'],
 };
 
 const SERVER_ENV = [
@@ -24,6 +25,8 @@ const SERVER_ENV = [
   'HYPERLIQUID_NETWORK',
   'ARBITRUM_RPC_URL',
   'STARKNET_RPC_URL',
+  'CMC_API_KEY',
+  'COINMARKETCAP_API_KEY',
 ];
 
 function headerValue(value: string | string[] | undefined): string | undefined {
@@ -64,7 +67,11 @@ function devApi(): Plugin {
             body,
           });
           const handlers = await server.ssrLoadModule(route[0]);
-          const response: Response = await handlers[route[1]](request);
+          const result: unknown = await handlers[route[1]](request);
+          const response =
+            result instanceof Response
+              ? result
+              : Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
           res.end(Buffer.from(await response.arrayBuffer()));
