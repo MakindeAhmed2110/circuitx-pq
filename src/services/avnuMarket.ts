@@ -1,4 +1,4 @@
-import { Amount, mainnetTokens } from 'starkzap';
+import { Amount, mainnetTokens, type Token } from 'starkzap';
 import type { BookLevel, OrderBook, Trade } from '../hooks/useMarketData';
 import type { Candle } from '../hooks/useMarketData';
 
@@ -11,15 +11,15 @@ export const USDC_ADDRESS = mainnetTokens.USDC.address;
 const DEPTH_USDC = [50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000];
 const DEPTH_STRK = [500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000];
 
-function toHex(amount: string, token: typeof mainnetTokens.USDC): string {
+function toHex(amount: string, token: Token): string {
   return `0x${Amount.parse(amount, token).toBase().toString(16)}`;
 }
 
-function fromHex(hex: string, token: typeof mainnetTokens.USDC): number {
+function fromHex(hex: string, token: Token): number {
   return Number(Amount.fromRaw(BigInt(hex), token).toUnit());
 }
 
-async function quote(sell: typeof mainnetTokens.USDC, buy: typeof mainnetTokens.USDC, sellAmount: string) {
+async function quote(sell: Token, buy: Token, sellAmount: string) {
   const params = new URLSearchParams({
     sellTokenAddress: sell.address,
     buyTokenAddress: buy.address,

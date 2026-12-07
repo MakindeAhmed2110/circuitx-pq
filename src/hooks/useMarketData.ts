@@ -120,16 +120,15 @@ export function useAssetCtx(coin: string): AssetCtx | null {
       subscriptions.activeAssetCtx({ coin }, (event) => {
         if (!coin) return;
         const c = event.ctx;
-        const perp = 'funding' in c;
         setCtx({
           markPx: num(c.markPx),
-          oraclePx: perp ? num(c.oraclePx) : num(c.markPx),
+          oraclePx: num(c.oraclePx),
           midPx: num(c.midPx ?? c.markPx),
           prevDayPx: num(c.prevDayPx),
           dayNtlVlm: num(c.dayNtlVlm),
-          openInterest: perp ? num(c.openInterest) : 0,
-          funding: perp ? num(c.funding) : 0,
-          premium: perp ? num(c.premium) : 0,
+          openInterest: num(c.openInterest),
+          funding: num(c.funding),
+          premium: num(c.premium),
         });
       }),
     [coin],
