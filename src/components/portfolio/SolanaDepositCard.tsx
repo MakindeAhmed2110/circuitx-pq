@@ -40,7 +40,7 @@ export function SolanaDepositCard({
     let cancelled = false;
     setQuoting(true);
     const timer = window.setTimeout(() => {
-      previewSolanaDeposit(amount)
+      previewSolanaDeposit(num(amount))
         .then((result) => !cancelled && setPreview(result))
         .catch((error) => !cancelled && setPreviewError(error instanceof Error ? error.message : String(error)))
         .finally(() => !cancelled && setQuoting(false));
