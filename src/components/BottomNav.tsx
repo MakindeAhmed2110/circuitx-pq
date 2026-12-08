@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { motion } from 'motion/react';
-import type { MarketCategory } from '../markets/context';
 
 type Icon = (props: { active: boolean }) => ReactNode;
 
@@ -22,7 +21,7 @@ const PerpsIcon: Icon = ({ active }) => (
   </svg>
 );
 
-const MarketsIcon: Icon = ({ active }) => (
+const SpotIcon: Icon = ({ active }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
     <circle cx="12" cy="12" r="8.5" {...stroke} />
     <path d="M3.5 12h3.2l2-4.5 3.3 9 2.2-6 1.4 1.5h4.9" {...stroke} />
@@ -30,19 +29,12 @@ const MarketsIcon: Icon = ({ active }) => (
   </svg>
 );
 
-const StocksIcon: Icon = ({ active }) => (
+const MarketsIcon: Icon = ({ active }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
     <path d="M3.5 20.5h17" {...stroke} />
     <path d="M6 20.5v-5M10.5 20.5v-8M15 20.5V14M19.5 20.5V9" {...stroke} strokeWidth={active ? 2.4 : 1.6} />
     <path d="M4.5 11.5 9.5 7l4 3.5 6-6.5" {...stroke} />
     <path d="M16 4h3.5v3.5" {...stroke} />
-  </svg>
-);
-
-const TradFiIcon: Icon = ({ active }) => (
-  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
-    <path d="M3.5 9.5 12 4l8.5 5.5z" {...stroke} fill={active ? 'currentColor' : 'none'} />
-    <path d="M5.5 10.5v7M9.8 10.5v7M14.2 10.5v7M18.5 10.5v7M3.5 20h17" {...stroke} />
   </svg>
 );
 
@@ -54,51 +46,30 @@ const AccountIcon: Icon = ({ active }) => (
   </svg>
 );
 
-const DocsIcon: Icon = ({ active }) => (
-  <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
-    <path d="M7 3.5h7.5L19 8v12.5H7z" {...stroke} fill={active ? 'currentColor' : 'none'} fillOpacity={active ? 0.12 : 0} />
-    <path d="M14.5 3.5V8H19" {...stroke} />
-    <path d="M10 12h6M10 15.5h6M10 19h3.5" {...stroke} />
-  </svg>
-);
-
 interface Item {
   id: string;
   label: string;
   to: string;
   Icon: Icon;
-  isActive: (section: string, category: string | null, spot: boolean) => boolean;
+  isActive: (section: string, spot: boolean) => boolean;
 }
 
-const marketsTab = (category: MarketCategory) => (section: string, current: string | null) =>
-  section === 'markets' && current === category;
-
 const ITEMS: Item[] = [
-  { id: 'perps', label: 'Perps', to: '/trade', Icon: PerpsIcon, isActive: (s, _c, spot) => (s === 'trade' || s === '') && !spot },
-  { id: 'spot', label: 'Spot', to: '/trade/STRK-USDC', Icon: MarketsIcon, isActive: (_s, _c, spot) => spot },
-  {
-    id: 'markets',
-    label: 'Markets',
-    to: '/markets',
-    Icon: MarketsIcon,
-    isActive: (s, c) => s === 'markets' && (c === null || c === 'crypto' || c === 'spot'),
-  },
-  { id: 'stocks', label: 'Stocks', to: '/markets?category=stocks', Icon: StocksIcon, isActive: marketsTab('stocks') },
-  { id: 'tradfi', label: 'TradFi', to: '/markets?category=tradfi', Icon: TradFiIcon, isActive: marketsTab('tradfi') },
-  { id: 'docs', label: 'Docs', to: '/docs', Icon: DocsIcon, isActive: (s) => s === 'docs' },
+  { id: 'perps', label: 'Perps', to: '/trade', Icon: PerpsIcon, isActive: (s, spot) => (s === 'trade' || s === '') && !spot },
+  { id: 'spot', label: 'Spot', to: '/trade/STRK-USDC', Icon: SpotIcon, isActive: (_s, spot) => spot },
+  { id: 'markets', label: 'Markets', to: '/markets', Icon: MarketsIcon, isActive: (s) => s === 'markets' },
   { id: 'account', label: 'Account', to: '/portfolio', Icon: AccountIcon, isActive: (s) => s === 'portfolio' },
 ];
 
 export function BottomNav() {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const section = pathname.split('/')[1] ?? '';
-  const category = new URLSearchParams(search).get('category');
   const spot = /-USDC$/i.test(pathname);
 
   return (
     <nav className="bottom-nav" aria-label="Primary">
       {ITEMS.map(({ id, label, to, Icon, isActive }) => {
-        const active = isActive(section, category, spot);
+        const active = isActive(section, spot);
         return (
           <Link key={id} to={to} className={active ? 'bn-item active' : 'bn-item'} aria-current={active ? 'page' : undefined}>
             {active && (
