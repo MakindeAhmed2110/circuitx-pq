@@ -5,6 +5,7 @@ import {
   WalletContext,
   type LoginMethod,
   type SetupStage,
+  type SolanaSessionStart,
   type StarknetSessionStart,
   type WalletState,
   type WalletStatus,
@@ -24,15 +25,23 @@ const RPC_URL = import.meta.env.VITE_STARKNET_RPC_URL ?? DEFAULT_RPC_URLS[STARKN
 const CONNECTED_KEY = 'circuitx.connected';
 const SN_SESSION_KEY = 'circuitx.sn.session';
 const SN_LOGIN_KEY = 'circuitx.sn.login';
+const SOL_SESSION_KEY = 'circuitx.sol.session';
+const SOL_LOGIN_KEY = 'circuitx.sol.login';
 
 export const sdk = new StarkZap({ network: STARKNET_NETWORK, rpcUrl: RPC_URL });
+
+function detectLoginMethod(evmAddress: string | null, solanaAddress: string | null): LoginMethod {
+  if (solanaAddress) return 'solana';
+  if (evmAddress) return 'evm';
+  return 'email';
+}
 
 interface AccountResponse {
   wallet?: { id: string; address: string; publicKey: string };
   trading: { id: string; address: `0x${string}` };
   signerId: string;
   needsSigner: string[];
-  loginMethod?: 'privy' | 'starknet';
+  loginMethod?: 'privy' | 'starknet' | 'solana';
   loginAddress?: string;
 }
 
@@ -62,6 +71,13 @@ function readSnSession(): { token: string; loginAddress: string } | null {
   return { token, loginAddress };
 }
 
+function readSolSession(): { token: string; loginAddress: string } | null {
+  const token = localStorage.getItem(SOL_SESSION_KEY);
+  const loginAddress = localStorage.getItem(SOL_LOGIN_KEY);
+  if (!token || !loginAddress) return null;
+  return { token, loginAddress };
+}
+
 function StarknetWalletBridge({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, logout, getAccessToken } = usePrivy();
   const { updateWallet } = useUpdateWallet();
@@ -73,42 +89,65 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       (account): account is WalletWithMetadata =>
         account.type === 'wallet' && account.chainType === 'ethereum' && account.walletClientType !== 'privy',
     )?.address ?? null;
+  const linkedSolanaAddress =
+    user?.linkedAccounts.find(
+      (account): account is WalletWithMetadata =>
+        account.type === 'wallet' && account.chainType === 'solana' && account.walletClientType !== 'privy',
+    )?.address ?? null;
 
   const [connectedUser, setConnectedUser] = useState<string | null>(() => localStorage.getItem(CONNECTED_KEY));
   const [snSession, setSnSession] = useState(() => readSnSession());
+  const [solSession, setSolSession] = useState(() => readSolSession());
   const [modalOpen, setModalOpen] = useState(false);
   const [wallet, setWallet] = useState<WalletInterface | null>(null);
   const [tradingAddress, setTradingAddress] = useState<`0x${string}` | null>(null);
-  const [loginMethod, setLoginMethod] = useState<LoginMethod | null>(() => (readSnSession() ? 'starknet' : null));
+  const [loginMethod, setLoginMethod] = useState<LoginMethod | null>(() => {
+    if (readSnSession()) return 'starknet';
+    if (readSolSession()) return 'solana';
+    return null;
+  });
   const [stage, setStage] = useState<SetupStage>('accounts');
   const [deployed, setDeployed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   const starknetLogin = Boolean(snSession);
+  const solanaLogin = Boolean(solSession);
   const privyLogin = Boolean(authenticated && userId && connectedUser === userId);
-  const requested = starknetLogin || privyLogin;
+  const requested = starknetLogin || solanaLogin || privyLogin;
+  const solanaAddress = solSession?.loginAddress ?? linkedSolanaAddress;
 
   const accessToken = useCallback(async () => {
     if (snSession?.token) return snSession.token;
+    if (solSession?.token) return solSession.token;
     const token = await getAccessToken();
     if (!token) throw new Error('Session expired, please connect again');
     return token;
-  }, [getAccessToken, snSession]);
+  }, [getAccessToken, snSession, solSession]);
+
+  const clearExternalSessions = useCallback(() => {
+    localStorage.removeItem(SN_SESSION_KEY);
+    localStorage.removeItem(SN_LOGIN_KEY);
+    localStorage.removeItem(SOL_SESSION_KEY);
+    localStorage.removeItem(SOL_LOGIN_KEY);
+    setSnSession(null);
+    setSolSession(null);
+  }, []);
 
   const beginSetup = useCallback(() => {
     if (!userId) return;
-    localStorage.removeItem(SN_SESSION_KEY);
-    localStorage.removeItem(SN_LOGIN_KEY);
-    setSnSession(null);
+    clearExternalSessions();
     localStorage.setItem(CONNECTED_KEY, userId);
     setConnectedUser(userId);
-    setLoginMethod(evmAddress ? 'evm' : 'email');
-  }, [userId, evmAddress]);
+    setLoginMethod(detectLoginMethod(evmAddress, linkedSolanaAddress));
+  }, [userId, evmAddress, linkedSolanaAddress, clearExternalSessions]);
 
   const beginStarknetSession = useCallback((session: StarknetSessionStart) => {
     localStorage.removeItem(CONNECTED_KEY);
+    localStorage.removeItem(SOL_SESSION_KEY);
+    localStorage.removeItem(SOL_LOGIN_KEY);
     setConnectedUser(null);
+    setSolSession(null);
     localStorage.setItem(SN_SESSION_KEY, session.sessionToken);
     localStorage.setItem(SN_LOGIN_KEY, session.loginAddress);
     setSnSession({ token: session.sessionToken, loginAddress: session.loginAddress });
@@ -120,17 +159,34 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
     setError(null);
   }, []);
 
+  const beginSolanaSession = useCallback((session: SolanaSessionStart) => {
+    localStorage.removeItem(CONNECTED_KEY);
+    localStorage.removeItem(SN_SESSION_KEY);
+    localStorage.removeItem(SN_LOGIN_KEY);
+    setConnectedUser(null);
+    setSnSession(null);
+    localStorage.setItem(SOL_SESSION_KEY, session.sessionToken);
+    localStorage.setItem(SOL_LOGIN_KEY, session.loginAddress);
+    setSolSession({ token: session.sessionToken, loginAddress: session.loginAddress });
+    setLoginMethod('solana');
+    setTradingAddress(session.tradingAddress);
+    setWallet(null);
+    setDeployed(false);
+    setStage('accounts');
+    setError(null);
+    setAttempt((n) => n + 1);
+  }, []);
+
   useEffect(() => {
     if (!requested) {
       setWallet(null);
       setTradingAddress(null);
       setError(null);
-      if (!starknetLogin) setLoginMethod(null);
+      if (!starknetLogin && !solanaLogin) setLoginMethod(null);
       return;
     }
 
     // Starknet extension login: wallet + trading are set in beginStarknetSession.
-    // On refresh, reconnect the extension and reload the pegged trading address.
     if (starknetLogin) {
       let cancelled = false;
       (async () => {
@@ -171,78 +227,81 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       };
     }
 
-    if (!ready) return;
-
-    let cancelled = false;
-    (async () => {
-      try {
-        setStage('accounts');
-        const account = await withBackoff(() => callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken));
-        if (cancelled) return;
-
-        for (const walletId of account.needsSigner) {
-          await withBackoff(() =>
-            updateWalletRef.current(walletId, { additional_signers: [{ signer_id: account.signerId }] }),
-          );
+    // Solana login and Privy email/EVM: generate/onboard Starknet funds wallet + trading.
+    if (solanaLogin || (privyLogin && ready)) {
+      let cancelled = false;
+      (async () => {
+        try {
+          setStage('accounts');
+          if (solanaLogin) setLoginMethod('solana');
+          const account = await withBackoff(() => callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken));
           if (cancelled) return;
+
+          for (const walletId of account.needsSigner) {
+            await withBackoff(() =>
+              updateWalletRef.current(walletId, { additional_signers: [{ signer_id: account.signerId }] }),
+            );
+            if (cancelled) return;
+          }
+          if (cancelled) return;
+          if (!account.wallet) throw new Error('Missing Starknet wallet from server');
+
+          setTradingAddress(account.trading.address);
+          if (solanaLogin) setLoginMethod('solana');
+          else if (!loginMethod || loginMethod === 'email' || loginMethod === 'evm' || loginMethod === 'solana') {
+            setLoginMethod(detectLoginMethod(evmAddress, linkedSolanaAddress));
+          }
+
+          setStage('starknet');
+          const result = await sdk.onboard({
+            strategy: OnboardStrategy.Privy,
+            accountPreset: accountPresets.argentXV050,
+            deploy: 'never',
+            privy: {
+              resolve: async () => ({
+                walletId: account.wallet!.id,
+                publicKey: account.wallet!.publicKey,
+                serverUrl: new URL('/api/wallet/sign', window.location.origin).toString(),
+                headers: () => authHeaders(accessToken),
+              }),
+            },
+          });
+          if (cancelled) return;
+          if (BigInt(result.wallet.address) !== BigInt(account.wallet.address)) {
+            throw new Error(
+              `Derived account ${result.wallet.address} does not match Privy address ${account.wallet.address}`,
+            );
+          }
+          includeValidationInFees(result.wallet);
+          setWallet(result.wallet);
+          setDeployed(result.deployed);
+          setStage('done');
+          setError(null);
+        } catch (err) {
+          console.error('Wallet setup failed', err);
+          if (!cancelled) setError(err instanceof Error ? err.message : String(err));
         }
-        if (cancelled) return;
-        if (!account.wallet) throw new Error('Missing Starknet wallet from server');
+      })();
 
-        setTradingAddress(account.trading.address);
-        if (!loginMethod) setLoginMethod(evmAddress ? 'evm' : 'email');
-
-        setStage('starknet');
-        const result = await sdk.onboard({
-          strategy: OnboardStrategy.Privy,
-          accountPreset: accountPresets.argentXV050,
-          deploy: 'never',
-          privy: {
-            resolve: async () => ({
-              walletId: account.wallet!.id,
-              publicKey: account.wallet!.publicKey,
-              serverUrl: new URL('/api/wallet/sign', window.location.origin).toString(),
-              headers: () => authHeaders(accessToken),
-            }),
-          },
-        });
-        if (cancelled) return;
-        if (BigInt(result.wallet.address) !== BigInt(account.wallet.address)) {
-          throw new Error(
-            `Derived account ${result.wallet.address} does not match Privy address ${account.wallet.address}`,
-          );
-        }
-        includeValidationInFees(result.wallet);
-        setWallet(result.wallet);
-        setDeployed(result.deployed);
-        setStage('done');
-        setError(null);
-      } catch (err) {
-        console.error('Wallet setup failed', err);
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+      return () => {
+        cancelled = true;
+      };
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, requested, privyLogin, starknetLogin, accessToken, attempt]);
+  }, [ready, requested, privyLogin, starknetLogin, solanaLogin, accessToken, attempt]);
 
   const handleLogout = useCallback(async () => {
     await wallet?.disconnect().catch(() => undefined);
     await disconnectStarknetWallet();
     localStorage.removeItem(CONNECTED_KEY);
-    localStorage.removeItem(SN_SESSION_KEY);
-    localStorage.removeItem(SN_LOGIN_KEY);
+    clearExternalSessions();
     setConnectedUser(null);
-    setSnSession(null);
     setWallet(null);
     setTradingAddress(null);
     setLoginMethod(null);
     setError(null);
     if (authenticated) await logout();
-  }, [wallet, logout, authenticated]);
+  }, [wallet, logout, authenticated, clearExternalSessions]);
 
   const refreshDeployed = useCallback(async () => {
     if (wallet) setDeployed(await wallet.isDeployed());
@@ -255,7 +314,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
 
   const state = useMemo<WalletState>(() => {
     let status: WalletStatus;
-    if (!starknetLogin && !ready) status = 'loading';
+    if (!starknetLogin && !solanaLogin && !ready) status = 'loading';
     else if (!requested) status = 'signed-out';
     else if (error) status = 'error';
     else if (wallet && tradingAddress) status = 'ready';
@@ -267,6 +326,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       address: wallet ? String(wallet.address) : snSession?.loginAddress ?? null,
       tradingAddress,
       evmAddress,
+      solanaAddress,
       loginMethod,
       starknetLoginAddress: snSession?.loginAddress ?? null,
       deployed,
@@ -277,16 +337,19 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
       retry,
       accessToken,
       beginStarknetSession,
+      beginSolanaSession,
     };
   }, [
     ready,
     requested,
     starknetLogin,
+    solanaLogin,
     error,
     wallet,
     tradingAddress,
     stage,
     evmAddress,
+    solanaAddress,
     loginMethod,
     snSession,
     deployed,
@@ -295,6 +358,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
     retry,
     accessToken,
     beginStarknetSession,
+    beginSolanaSession,
   ]);
 
   return (

@@ -44,12 +44,60 @@ export type BridgeStatus =
 
 export type BridgeAsset = 'USDC' | 'ETH';
 
-export async function getBridgeQuote(direction: 'deposit' | 'withdraw', amount?: number, asset: BridgeAsset = 'USDC') {
-  return callApi<{ limits: BridgeLimits; quote?: BridgeQuote | null; asset?: BridgeAsset }>('/api/bridge/quote', {
-    direction,
-    amount,
-    asset,
+export type BridgeDirection = 'deposit' | 'withdraw' | 'deposit_solana' | 'withdraw_solana';
+
+export async function getBridgeQuote(direction: BridgeDirection, amount?: number, asset: BridgeAsset = 'USDC') {
+  return callApi<{ limits: BridgeLimits; quote?: BridgeQuote | null; asset?: BridgeAsset; direction?: BridgeDirection }>(
+    '/api/bridge/quote',
+    {
+      direction,
+      amount,
+      asset,
+    },
+  );
+}
+
+export interface SolanaDepositInstructions {
+  toAddress: string;
+  amount: number;
+  amountInBaseUnits: string;
+  tokenMint: string;
+  decimals: number;
+  symbol: string;
+}
+
+/** Create a Solana USDC → Hyperliquid trading deposit. User sends USDC from Phantom to `deposit.toAddress`. */
+export async function createSolanaDeposit(amount: number, accessToken: AccessToken) {
+  const rounded = Math.floor(amount * 1e6) / 1e6;
+  return callApi<{
+    swapId: string;
+    via: 'solana';
+    deposit: SolanaDepositInstructions;
+    quote: BridgeQuote | Record<string, unknown>;
+  }>('/api/bridge/deposit', { amount: rounded, via: 'solana' }, accessToken);
+}
+
+export async function previewSolanaDeposit(amount: number): Promise<DepositPreview> {
+  const usdcIn = Number(amount);
+  const { limits, quote } = await getBridgeQuote('deposit_solana', usdcIn);
+  return {
+    usdcIn,
+    receive: quote?.receive_amount ?? null,
+    fee: quote?.total_fee ?? null,
+    limits,
+    eta: eta(quote?.avg_completion_time),
+  };
+}
+
+/** Phantom / Solflare deep link for an SPL USDC transfer to the Layerswap deposit address. */
+export function solanaPayUrl(deposit: SolanaDepositInstructions): string {
+  const params = new URLSearchParams({
+    amount: String(deposit.amount),
+    'spl-token': deposit.tokenMint,
+    label: 'CircuitX',
+    message: 'Deposit USDC to trading',
   });
+  return `solana:${deposit.toAddress}?${params}`;
 }
 
 async function quoteStrkToUsdc(wallet: WalletInterface, amount: string) {
@@ -119,9 +167,19 @@ export async function deposit(
 
 export async function bridgeToStarknet(amount: number, accessToken: AccessToken, asset: BridgeAsset = 'USDC') {
   const rounded = asset === 'ETH' ? Math.floor(amount * 1e8) / 1e8 : Math.floor(amount * 1e6) / 1e6;
-  return callApi<{ swapId: string; transactionId: string | null; asset?: BridgeAsset }>(
+  return callApi<{ swapId: string; transactionId: string | null; asset?: BridgeAsset; via?: string }>(
     '/api/bridge/withdraw',
-    { amount: rounded, asset },
+    { amount: rounded, asset, via: 'starknet' },
+    accessToken,
+  );
+}
+
+/** Bridge USDC from the Arbitrum trading wallet to the logged-in Solana address. */
+export async function bridgeToSolana(amount: number, accessToken: AccessToken) {
+  const rounded = Math.floor(amount * 1e6) / 1e6;
+  return callApi<{ swapId: string; transactionId: string | null; asset?: BridgeAsset; via?: string }>(
+    '/api/bridge/withdraw',
+    { amount: rounded, asset: 'USDC', via: 'solana' },
     accessToken,
   );
 }

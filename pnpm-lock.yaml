@@ -16,7 +16,19 @@ importers:
         version: 0.42.0(@solana/kit@8.6.0(typescript@5.7.3))(@x402/core@2.33.0)(@x402/evm@2.33.0(typescript@5.7.3))(viem@2.58.10(typescript@5.7.3)(zod@4.6.7))
       '@privy-io/react-auth':
         specifier: ^3.52.2
-        version: 3.52.2(@solana-program/system@0.16.0(@solana/kit@8.6.0(typescript@5.7.3)))(@solana-program/token@0.16.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana/kit@8.6.0(typescript@5.7.3))(@stripe/stripe-js@1.54.2)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.7.3)(use-sync-external-store@1.7.0(react@19.3.1))(zod@4.6.7)
+        version: 3.52.2(@solana-program/memo@0.14.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana-program/system@0.14.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana-program/token@0.16.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana/kit@8.6.0(typescript@5.7.3))(@stripe/stripe-js@1.54.2)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.7.3)(use-sync-external-store@1.7.0(react@19.3.1))(zod@4.6.7)
+      '@solana-program/memo':
+        specifier: ^0.14.1
+        version: 0.14.1(@solana/kit@8.6.0(typescript@5.7.3))
+      '@solana-program/system':
+        specifier: ^0.14.1
+        version: 0.14.1(@solana/kit@8.6.0(typescript@5.7.3))
+      '@solana-program/token':
+        specifier: ^0.16.1
+        version: 0.16.1(@solana/kit@8.6.0(typescript@5.7.3))
+      '@solana/kit':
+        specifier: ^8.6.0
+        version: 8.6.0(typescript@5.7.3)
       '@starknet-io/get-starknet':
         specifier: ^4.0.8
         version: 4.0.8
@@ -895,6 +907,11 @@ packages:
 
   '@simplewebauthn/browser@13.3.0':
     resolution: {integrity: sha512-BE/UWv6FOToAdVk0EokzkqQQDOWtNydYlY6+OrmiZ5SCNmb41VehttboTetUM3T/fr6EAFYVXjz4My2wg230rQ==}
+
+  '@solana-program/memo@0.14.1':
+    resolution: {integrity: sha512-B56Yfxfjtio0sGNs+sfb9U11rTaUBustU7mMWcyN8cz4f3WHTVdByPuxtIsfnvrjcZG7hhCU2jnSyRCu4UMZig==}
+    peerDependencies:
+      '@solana/kit': ^8.0.0
 
   '@solana-program/system@0.14.1':
     resolution: {integrity: sha512-K6ZiIrAKoJAfcwfUdsoFvfSAxeRJaRrV7BPFTJvUVRS4m3zszN+nLcdaNMMe2F1/zTriZqC+xh+Kgw6ziGUqpQ==}
@@ -3352,7 +3369,7 @@ snapshots:
 
   '@privy-io/popup@0.0.6': {}
 
-  '@privy-io/react-auth@3.52.2(@solana-program/system@0.16.0(@solana/kit@8.6.0(typescript@5.7.3)))(@solana-program/token@0.16.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana/kit@8.6.0(typescript@5.7.3))(@stripe/stripe-js@1.54.2)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.7.3)(use-sync-external-store@1.7.0(react@19.3.1))(zod@4.6.7)':
+  '@privy-io/react-auth@3.52.2(@solana-program/memo@0.14.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana-program/system@0.14.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana-program/token@0.16.1(@solana/kit@8.6.0(typescript@5.7.3)))(@solana/kit@8.6.0(typescript@5.7.3))(@stripe/stripe-js@1.54.2)(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.7.3)(use-sync-external-store@1.7.0(react@19.3.1))(zod@4.6.7)':
     dependencies:
       '@base-org/account': 1.1.1(@types/react@19.3.3)(react@19.3.1)(typescript@5.7.3)(use-sync-external-store@1.7.0(react@19.3.1))(zod@4.6.7)
       '@base-ui/react': 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -3400,7 +3417,8 @@ snapshots:
       viem: 2.57.17(typescript@5.7.3)(zod@4.6.7)
       zustand: 5.1.0(@types/react@19.3.3)(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     optionalDependencies:
-      '@solana-program/system': 0.16.0(@solana/kit@8.6.0(typescript@5.7.3))
+      '@solana-program/memo': 0.14.1(@solana/kit@8.6.0(typescript@5.7.3))
+      '@solana-program/system': 0.14.1(@solana/kit@8.6.0(typescript@5.7.3))
       '@solana-program/token': 0.16.1(@solana/kit@8.6.0(typescript@5.7.3))
       '@solana/kit': 8.6.0(typescript@5.7.3)
     transitivePeerDependencies:
@@ -3931,10 +3949,13 @@ snapshots:
 
   '@simplewebauthn/browser@13.3.0': {}
 
+  '@solana-program/memo@0.14.1(@solana/kit@8.6.0(typescript@5.7.3))':
+    dependencies:
+      '@solana/kit': 8.6.0(typescript@5.7.3)
+
   '@solana-program/system@0.14.1(@solana/kit@8.6.0(typescript@5.7.3))':
     dependencies:
       '@solana/kit': 8.6.0(typescript@5.7.3)
-    optional: true
 
   '@solana-program/system@0.16.0(@solana/kit@8.6.0(typescript@5.7.3))':
     dependencies:
@@ -3945,7 +3966,6 @@ snapshots:
     dependencies:
       '@solana-program/system': 0.14.1(@solana/kit@8.6.0(typescript@5.7.3))
       '@solana/kit': 8.6.0(typescript@5.7.3)
-    optional: true
 
   '@solana/accounts@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -3959,7 +3979,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/addresses@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -3972,21 +3991,18 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/assertions@8.6.0(typescript@5.7.3)':
     dependencies:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/codecs-core@8.6.0(typescript@5.7.3)':
     dependencies:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/codecs-data-structures@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -3995,7 +4011,6 @@ snapshots:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/codecs-numbers@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4003,7 +4018,6 @@ snapshots:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/codecs-strings@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4012,7 +4026,6 @@ snapshots:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/codecs@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4026,7 +4039,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/errors@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4034,12 +4046,10 @@ snapshots:
       commander: 15.0.0
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/fast-stable-stringify@8.6.0(typescript@5.7.3)':
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/fixed-points@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4047,12 +4057,10 @@ snapshots:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/functional@8.6.0(typescript@5.7.3)':
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/instruction-plans@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4066,7 +4074,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/instructions@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4074,7 +4081,6 @@ snapshots:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/keys@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4088,7 +4094,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/kit@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4125,12 +4130,10 @@ snapshots:
       - bufferutil
       - fastestsmallesttextencoderdecoder
       - utf-8-validate
-    optional: true
 
   '@solana/nominal-types@8.6.0(typescript@5.7.3)':
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/offchain-messages@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4146,7 +4149,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/options@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4159,12 +4161,10 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/plugin-core@8.6.0(typescript@5.7.3)':
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/plugin-interfaces@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4181,7 +4181,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/program-client-core@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4198,7 +4197,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/programs@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4208,12 +4206,10 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/promises@8.6.0(typescript@5.7.3)':
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/rpc-api@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4232,19 +4228,16 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/rpc-parsed-types@8.6.0(typescript@5.7.3)':
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/rpc-spec-types@8.6.0(typescript@5.7.3)':
     dependencies:
       '@solana/errors': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/rpc-spec@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4253,7 +4246,6 @@ snapshots:
       '@solana/subscribable': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/rpc-subscriptions-api@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4268,7 +4260,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/rpc-subscriptions-channel-websocket@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4282,7 +4273,6 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
-    optional: true
 
   '@solana/rpc-subscriptions-spec@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4292,7 +4282,6 @@ snapshots:
       '@solana/subscribable': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/rpc-subscriptions@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4313,7 +4302,6 @@ snapshots:
       - bufferutil
       - fastestsmallesttextencoderdecoder
       - utf-8-validate
-    optional: true
 
   '@solana/rpc-transformers@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4326,7 +4314,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/rpc-transport-http@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4336,7 +4323,6 @@ snapshots:
       undici-types: 8.14.1
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/rpc-types@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4351,7 +4337,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/rpc@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4368,7 +4353,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/signers@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4386,7 +4370,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/subscribable@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4394,7 +4377,6 @@ snapshots:
       '@solana/promises': 8.6.0(typescript@5.7.3)
     optionalDependencies:
       typescript: 5.7.3
-    optional: true
 
   '@solana/sysvars@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4408,7 +4390,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/transaction-confirmation@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4428,7 +4409,6 @@ snapshots:
       - bufferutil
       - fastestsmallesttextencoderdecoder
       - utf-8-validate
-    optional: true
 
   '@solana/transaction-introspection@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4444,7 +4424,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/transaction-messages@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4461,7 +4440,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@solana/transactions@8.6.0(typescript@5.7.3)':
     dependencies:
@@ -4481,7 +4459,6 @@ snapshots:
       typescript: 5.7.3
     transitivePeerDependencies:
       - fastestsmallesttextencoderdecoder
-    optional: true
 
   '@stablelib/base64@1.0.1': {}
 
@@ -5291,8 +5268,7 @@ snapshots:
       ansicolors: 0.3.2
       redeyed: 2.1.1
 
-  chalk@5.6.2:
-    optional: true
+  chalk@5.6.2: {}
 
   charenc@0.0.2:
     optional: true
@@ -5330,8 +5306,7 @@ snapshots:
       delayed-stream: 1.0.0
     optional: true
 
-  commander@15.0.0:
-    optional: true
+  commander@15.0.0: {}
 
   convert-source-map@2.0.0: {}
 
@@ -6167,8 +6142,7 @@ snapshots:
 
   uncrypto@0.1.3: {}
 
-  undici-types@8.14.1:
-    optional: true
+  undici-types@8.14.1: {}
 
   undici-types@8.9.0: {}
 

@@ -4,9 +4,11 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useLogin, useLoginWithEmail, usePrivy } from '@privy-io/react-auth';
 import { useWallet, type SetupStage } from '../wallet/context';
 import { loginWithStarknetWallet } from '../lib/starknetLogin';
+import { loginWithSolanaWallet } from '../lib/solanaLogin';
 import { shorten } from '../lib/format';
 import starknetLogo from '../assets/icons/starknet.png';
 import evmLogo from '../assets/icons/evm.png';
+import solanaLogo from '../assets/icons/solana.png';
 
 type View = 'choose' | 'code' | 'setup';
 
@@ -74,7 +76,16 @@ export function ConnectModal({
   onAuthenticated: () => void;
 }) {
   const { authenticated, user } = usePrivy();
-  const { status, logout, beginStarknetSession, loginMethod, starknetLoginAddress, evmAddress } = useWallet();
+  const {
+    status,
+    logout,
+    beginStarknetSession,
+    beginSolanaSession,
+    loginMethod,
+    starknetLoginAddress,
+    evmAddress,
+    solanaAddress,
+  } = useWallet();
   const { sendCode, loginWithCode } = useLoginWithEmail();
   const { login: openWalletLogin } = useLogin();
   const [view, setView] = useState<View>('choose');
@@ -117,8 +128,16 @@ export function ConnectModal({
   const loginLabel =
     loginMethod === 'starknet' && starknetLoginAddress
       ? shorten(starknetLoginAddress, 8, 6)
-      : (user?.email?.address ??
-        (evmAddress ? shorten(evmAddress, 6, 4) : user?.wallet?.address ? shorten(user.wallet.address, 6, 4) : null));
+      : loginMethod === 'solana' && solanaAddress
+        ? shorten(solanaAddress, 6, 4)
+        : (user?.email?.address ??
+          (evmAddress
+            ? shorten(evmAddress, 6, 4)
+            : solanaAddress
+              ? shorten(solanaAddress, 6, 4)
+              : user?.wallet?.address
+                ? shorten(user.wallet.address, 6, 4)
+                : null));
 
   useEffect(() => {
     if (!open || view !== 'setup' || status !== 'ready') return;
@@ -188,6 +207,28 @@ export function ConnectModal({
       setView('choose');
     } finally {
       setStarknetPicking(false);
+    }
+  };
+
+  const submitSolana = async () => {
+    setError(null);
+    setEmailBusy(true);
+    try {
+      const result = await loginWithSolanaWallet();
+      setView('setup');
+      beginSolanaSession({
+        sessionToken: result.sessionToken,
+        loginAddress: result.loginAddress,
+        tradingAddress: result.trading.address,
+      });
+    } catch (err) {
+      const message = errorText(err);
+      if (!/user rejected|cancelled|canceled|refused/i.test(message)) {
+        setError(message);
+      }
+      setView('choose');
+    } finally {
+      setEmailBusy(false);
     }
   };
 
@@ -263,7 +304,7 @@ export function ConnectModal({
                     disabled={emailBusy}
                     onClick={() => {
                       setError(null);
-                      openWalletLogin({ loginMethods: ['wallet'] });
+                      openWalletLogin({ loginMethods: ['wallet'], walletChainType: 'ethereum-only' });
                     }}
                   >
                     <span className="connect-option-icon">
@@ -272,6 +313,16 @@ export function ConnectModal({
                     <span className="connect-option-text">
                       <strong>EVM wallet</strong>
                       <span className="muted">MetaMask, Rabby, Coinbase, WalletConnect</span>
+                    </span>
+                    <span className="muted">→</span>
+                  </button>
+                  <button className="connect-option" disabled={emailBusy} onClick={() => void submitSolana()}>
+                    <span className="connect-option-icon">
+                      <img src={solanaLogo} alt="" width={32} height={32} />
+                    </span>
+                    <span className="connect-option-text">
+                      <strong>Solana wallet</strong>
+                      <span className="muted">Phantom, Solflare</span>
                     </span>
                     <span className="muted">→</span>
                   </button>
@@ -336,6 +387,11 @@ export function ConnectModal({
                           Linking a trading account to your Starknet wallet <strong>{loginLabel}</strong>. Connect the
                           same wallet next time to keep the same trading account.
                         </>
+                      ) : loginMethod === 'solana' ? (
+                        <>
+                          Generating your Starknet and trading accounts, pegged to Solana wallet{' '}
+                          <strong>{loginLabel}</strong>. Connect the same wallet next time to keep the same accounts.
+                        </>
                       ) : (
                         <>
                           Generating your Starknet and trading accounts, linked to <strong>{loginLabel}</strong>. Log
@@ -358,7 +414,11 @@ export function ConnectModal({
             </AnimatePresence>
 
             <p className="modal-foot">
-              {loginMethod === 'starknet' ? 'Secured with Starknet signature' : 'Secured by Privy'}
+              {loginMethod === 'starknet'
+                ? 'Secured with Starknet signature'
+                : loginMethod === 'solana'
+                  ? 'Secured with Solana signature'
+                  : 'Secured by Privy'}
             </p>
           </motion.div>
         </motion.div>

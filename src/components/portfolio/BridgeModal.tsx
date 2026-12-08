@@ -3,13 +3,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useWallet } from '../../wallet/context';
 import { useAccount } from '../../hooks/useAccount';
 import { withdrawToArbitrum } from '../../services/exchange';
-import { bridgeToStarknet, getBridgeQuote, type BridgeAsset } from '../../services/bridge';
+import { bridgeToSolana, bridgeToStarknet, getBridgeQuote, type BridgeAsset } from '../../services/bridge';
 import { formatUsd, num } from '../../lib/format';
 import { toast } from '../Toaster';
 import { CopyButton } from '../CopyButton';
 import { Tabs } from '../Tabs';
 import { Sheet } from './StarknetWalletCard';
 import { DepositCard } from './DepositCard';
+import { SolanaDepositCard } from './SolanaDepositCard';
 import { MIN_BRIDGE, MIN_GAS_ETH } from './WithdrawCard';
 import type { Transfer } from '../../hooks/useTransfers';
 import type { Balances } from '../../hooks/useStarknetBalances';
@@ -24,10 +25,12 @@ const MIN_ETH_BRIDGE = 0.0001;
 type Direction = 'to_starknet' | 'to_trading';
 type Phase = 'form' | 'working' | 'success';
 
-const DIRECTION_TABS = [
-  { value: 'to_starknet' as const, label: 'To Starknet' },
-  { value: 'to_trading' as const, label: 'To trading' },
-];
+function directionTabs(solanaUser: boolean) {
+  return [
+    { value: 'to_starknet' as const, label: solanaUser ? 'To Solana' : 'To Starknet' },
+    { value: 'to_trading' as const, label: solanaUser ? 'From Solana' : 'To trading' },
+  ];
+}
 
 function formatEth(value: number) {
   return `${value.toLocaleString('en-US', { maximumFractionDigits: 6 })} ETH`;
@@ -50,7 +53,8 @@ export function BridgeModal({
   onChanged: () => void;
   onSubmitted: (transfer: Omit<Transfer, 'createdAt' | 'status'>) => void;
 }) {
-  const { accessToken, tradingAddress } = useWallet();
+  const { accessToken, tradingAddress, loginMethod } = useWallet();
+  const solanaUser = loginMethod === 'solana';
   const account = useAccount();
   const [direction, setDirection] = useState<Direction>('to_starknet');
   const [asset, setAsset] = useState<BridgeAsset>('USDC');
@@ -67,6 +71,10 @@ export function BridgeModal({
   const spendableEth = Math.max(0, readyEth - ETH_GAS_RESERVE);
   const needsGasForUsdc = asset === 'USDC' && arbitrumEth !== null && arbitrumEth < MIN_GAS_ETH;
   const value = num(amount);
+
+  useEffect(() => {
+    if (solanaUser && asset === 'ETH') setAsset('USDC');
+  }, [solanaUser, asset]);
 
   useEffect(() => {
     if (!open) {
@@ -156,12 +164,15 @@ export function BridgeModal({
     setBusy(true);
     setPhase('working');
     try {
-      const result = await bridgeToStarknet(readyUsdc, accessToken, 'USDC');
+      const result = solanaUser
+        ? await bridgeToSolana(readyUsdc, accessToken)
+        : await bridgeToStarknet(readyUsdc, accessToken, 'USDC');
       onSubmitted({ id: result.swapId, direction: 'withdraw', amount: readyUsdc, asset: 'USDC' });
       onChanged();
-      setSuccessDetail(`${formatUsd(readyUsdc)} USDC is bridging to your Starknet wallet.`);
+      const dest = solanaUser ? 'Solana' : 'Starknet';
+      setSuccessDetail(`${formatUsd(readyUsdc)} USDC is bridging to your ${dest} wallet.`);
       setPhase('success');
-      toast('success', 'Bridging to Starknet', 'USDC will arrive in your Starknet account shortly.');
+      toast('success', `Bridging to ${dest}`, `USDC will arrive in your ${dest} account shortly.`);
     } catch (error) {
       setPhase('form');
       toast('error', 'Bridge failed', error instanceof Error ? error.message : String(error));
@@ -246,7 +257,11 @@ export function BridgeModal({
               transition={{ duration: 0.28, ease: EASE }}
             >
               <h2 className="modal-title">Bridge</h2>
-              <p className="modal-sub">Move USDC or ETH from Arbitrum to Starknet, or fund trading from Starknet.</p>
+              <p className="modal-sub">
+                {solanaUser
+                  ? 'Move USDC between Solana and your trading balance via Layerswap.'
+                  : 'Move USDC or ETH from Arbitrum to Starknet, or fund trading from Starknet.'}
+              </p>
 
               <div className="bridge-route">
                 <AnimatePresence mode="wait" initial={false}>
@@ -258,7 +273,9 @@ export function BridgeModal({
                     exit={{ opacity: 0, y: -8 }}
                     transition={{ duration: 0.22, ease: EASE }}
                   >
-                    <span className="bridge-pill">{direction === 'to_starknet' ? 'Trading' : 'Starknet'}</span>
+                    <span className="bridge-pill">
+                      {direction === 'to_starknet' ? 'Trading' : solanaUser ? 'Solana' : 'Starknet'}
+                    </span>
                     <motion.span
                       className="bridge-arrow"
                       animate={{ x: [0, 4, 0] }}
@@ -267,7 +284,7 @@ export function BridgeModal({
                       ↔
                     </motion.span>
                     <span className="bridge-pill accent">
-                      {direction === 'to_starknet' ? 'Starknet' : 'Trading'}
+                      {direction === 'to_starknet' ? (solanaUser ? 'Solana' : 'Starknet') : 'Trading'}
                     </span>
                   </motion.div>
                 </AnimatePresence>
@@ -276,7 +293,7 @@ export function BridgeModal({
               <Tabs
                 id="bridge-direction"
                 className="bridge-tabs"
-                tabs={DIRECTION_TABS}
+                tabs={directionTabs(solanaUser)}
                 value={direction}
                 onChange={setDirection}
               />
@@ -290,14 +307,24 @@ export function BridgeModal({
                     exit={{ opacity: 0, x: -16 }}
                     transition={{ duration: 0.25, ease: EASE }}
                   >
-                    <DepositCard
-                      balances={balances}
-                      onDeposited={() => {
-                        onChanged();
-                        account.refresh();
-                      }}
-                      onSubmitted={onSubmitted}
-                    />
+                    {solanaUser ? (
+                      <SolanaDepositCard
+                        onDeposited={() => {
+                          onChanged();
+                          account.refresh();
+                        }}
+                        onSubmitted={onSubmitted}
+                      />
+                    ) : (
+                      <DepositCard
+                        balances={balances}
+                        onDeposited={() => {
+                          onChanged();
+                          account.refresh();
+                        }}
+                        onSubmitted={onSubmitted}
+                      />
+                    )}
                   </motion.div>
                 ) : (
                   <motion.div
@@ -336,14 +363,16 @@ export function BridgeModal({
                         <span className="bridge-asset-dot usdc" />
                         USDC
                       </button>
-                      <button
-                        type="button"
-                        className={asset === 'ETH' ? 'bridge-asset active' : 'bridge-asset'}
-                        onClick={() => setAsset('ETH')}
-                      >
-                        <span className="bridge-asset-dot eth" />
-                        ETH
-                      </button>
+                      {!solanaUser && (
+                        <button
+                          type="button"
+                          className={asset === 'ETH' ? 'bridge-asset active' : 'bridge-asset'}
+                          onClick={() => setAsset('ETH')}
+                        >
+                          <span className="bridge-asset-dot eth" />
+                          ETH
+                        </button>
+                      )}
                     </div>
 
                     {asset === 'USDC' ? (

@@ -8,6 +8,7 @@ import { arbitrumEthBalance, arbitrumUsdcBalance } from '../lib/arbitrum';
 import { formatDateTime, formatUsd, shorten } from '../lib/format';
 import { CopyButton } from '../components/CopyButton';
 import { DepositCard } from '../components/portfolio/DepositCard';
+import { SolanaDepositCard } from '../components/portfolio/SolanaDepositCard';
 import { WithdrawCard } from '../components/portfolio/WithdrawCard';
 import { StarknetWalletCard } from '../components/portfolio/StarknetWalletCard';
 import { ArbitrumTransitCard } from '../components/portfolio/ArbitrumTransitCard';
@@ -95,7 +96,8 @@ function AccountSwitcher({ accounts }: { accounts: AccountEntry[] }) {
 }
 
 export function PortfolioPage() {
-  const { status, login, address, tradingAddress, evmAddress, wallet } = useWallet();
+  const { status, login, address, tradingAddress, evmAddress, solanaAddress, wallet, loginMethod } = useWallet();
+  const solanaUser = loginMethod === 'solana';
   const account = useAccount();
   const { transfers, add } = useTransfers(address);
   const starknet = useStarknetBalances(wallet);
@@ -153,7 +155,11 @@ export function PortfolioPage() {
       <div className="page-head">
         <div>
           <h1 className="page-title">Portfolio</h1>
-          <p className="muted">Fund from Starknet, trade perpetuals, withdraw back, all from one account.</p>
+          <p className="muted">
+            {solanaUser
+              ? 'Fund from Solana USDC into trading, trade perpetuals, withdraw back to Solana.'
+              : 'Fund from Starknet, trade perpetuals, withdraw back, all from one account.'}
+          </p>
         </div>
       </div>
 
@@ -180,7 +186,9 @@ export function PortfolioPage() {
             network: 'Starknet',
             address,
             explorer: address ? `https://voyager.online/contract/${address}` : undefined,
-            note: 'Deposit from and withdraw to this account',
+            note: solanaUser
+              ? 'Generated Starknet funds wallet (also usable for STRK spot)'
+              : 'Deposit from and withdraw to this account',
           },
           {
             id: 'trading',
@@ -193,8 +201,36 @@ export function PortfolioPage() {
           ...(evmAddress
             ? [{ id: 'login', label: 'Login', network: 'EVM', address: evmAddress, note: 'The wallet you signed in with' }]
             : []),
+          ...(solanaAddress
+            ? [
+                {
+                  id: 'login-sol',
+                  label: 'Login',
+                  network: 'Solana',
+                  address: solanaAddress,
+                  note: solanaUser
+                    ? 'Fund trading from this Solana wallet (USDC via Layerswap)'
+                    : 'The Solana wallet you signed in with — trading accounts are pegged to it',
+                },
+              ]
+            : []),
         ]}
       />
+
+      {solanaUser && (
+        <div className="glass-card">
+          <div className="card-head">
+            <h2>Deposit from Solana</h2>
+          </div>
+          <SolanaDepositCard
+            onDeposited={() => {
+              refresh();
+              account.refresh();
+            }}
+            onSubmitted={add}
+          />
+        </div>
+      )}
 
       <StarknetWalletCard
         balances={starknet.balances}
@@ -204,14 +240,24 @@ export function PortfolioPage() {
         onChanged={refreshStarknet}
         onBridge={() => setBridgeOpen(true)}
         depositToTrading={
-          <DepositCard
-            balances={starknet.balances}
-            onDeposited={() => {
-              refresh();
-              account.refresh();
-            }}
-            onSubmitted={add}
-          />
+          solanaUser ? (
+            <SolanaDepositCard
+              onDeposited={() => {
+                refresh();
+                account.refresh();
+              }}
+              onSubmitted={add}
+            />
+          ) : (
+            <DepositCard
+              balances={starknet.balances}
+              onDeposited={() => {
+                refresh();
+                account.refresh();
+              }}
+              onSubmitted={add}
+            />
+          )
         }
         withdrawFromTrading={<WithdrawCard arbitrumUsdc={arbitrumUsdc} arbitrumEth={arbitrumEth} onChanged={refresh} onSubmitted={add} />}
       />

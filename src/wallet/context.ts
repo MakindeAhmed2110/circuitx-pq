@@ -3,13 +3,19 @@ import type { WalletInterface } from 'starkzap';
 
 export type WalletStatus = 'loading' | 'signed-out' | 'connecting' | 'ready' | 'error';
 export type SetupStage = 'accounts' | 'starknet' | 'done';
-export type LoginMethod = 'email' | 'evm' | 'starknet';
+export type LoginMethod = 'email' | 'evm' | 'solana' | 'starknet';
 
 export interface StarknetSessionStart {
   sessionToken: string;
   loginAddress: string;
   tradingAddress: `0x${string}`;
   wallet: WalletInterface;
+}
+
+export interface SolanaSessionStart {
+  sessionToken: string;
+  loginAddress: string;
+  tradingAddress: `0x${string}`;
 }
 
 export interface WalletState {
@@ -22,6 +28,8 @@ export interface WalletState {
   tradingAddress: `0x${string}` | null;
   /** External EVM wallet the user logged in with, if any. */
   evmAddress: string | null;
+  /** External Solana wallet the user logged in with, if any. */
+  solanaAddress: string | null;
   /** How the user authenticated for this session. */
   loginMethod: LoginMethod | null;
   /** Connected Starknet wallet address (same as funds wallet for Starknet login). */
@@ -37,6 +45,8 @@ export interface WalletState {
   accessToken: () => Promise<string>;
   /** Complete Starknet-wallet login after signature verification. */
   beginStarknetSession: (session: StarknetSessionStart) => void;
+  /** Complete Solana-wallet login after signature verification. */
+  beginSolanaSession: (session: SolanaSessionStart) => void;
 }
 
 export const WalletContext = createContext<WalletState | null>(null);

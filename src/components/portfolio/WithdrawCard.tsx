@@ -3,8 +3,8 @@ import { motion } from 'motion/react';
 import { useWallet } from '../../wallet/context';
 import { useAccount } from '../../hooks/useAccount';
 import { withdrawToArbitrum } from '../../services/exchange';
-import { bridgeToStarknet } from '../../services/bridge';
-import { formatUsd, num } from '../../lib/format';
+import { bridgeToSolana, bridgeToStarknet } from '../../services/bridge';
+import { formatUsd, num, shorten } from '../../lib/format';
 import { toast } from '../Toaster';
 import { CopyButton } from '../CopyButton';
 import type { Transfer } from '../../hooks/useTransfers';
@@ -26,7 +26,9 @@ export function WithdrawCard({
   onChanged: () => void;
   onSubmitted: (transfer: Omit<Transfer, 'createdAt' | 'status'>) => void;
 }) {
-  const { accessToken, tradingAddress } = useWallet();
+  const { accessToken, tradingAddress, loginMethod, solanaAddress } = useWallet();
+  const toSolana = loginMethod === 'solana';
+  const destinationLabel = toSolana ? 'Solana' : 'Starknet';
   const needsGas = arbitrumEth !== null && arbitrumEth < MIN_GAS_ETH;
   const account = useAccount();
   const [amount, setAmount] = useState('');
@@ -43,7 +45,11 @@ export function WithdrawCard({
     setBusy('withdraw');
     try {
       await withdrawToArbitrum(value, accessToken);
-      toast('success', 'Withdrawal started', 'USDC lands in about 5 minutes, then bridge it to Starknet below.');
+      toast(
+        'success',
+        'Withdrawal started',
+        `USDC lands in about 5 minutes, then bridge it to ${destinationLabel} below.`,
+      );
       setAmount('');
       account.refresh();
       onChanged();
@@ -58,9 +64,17 @@ export function WithdrawCard({
     if (!arbitrumUsdc) return;
     setBusy('bridge');
     try {
-      const result = await bridgeToStarknet(arbitrumUsdc, accessToken);
+      const result = toSolana
+        ? await bridgeToSolana(arbitrumUsdc, accessToken)
+        : await bridgeToStarknet(arbitrumUsdc, accessToken);
       onSubmitted({ id: result.swapId, direction: 'withdraw', amount: arbitrumUsdc, asset: 'USDC' });
-      toast('success', 'Bridging to Starknet', 'USDC will arrive in your Starknet account shortly.');
+      toast(
+        'success',
+        `Bridging to ${destinationLabel}`,
+        toSolana
+          ? `USDC will arrive in your Solana wallet${solanaAddress ? ` (${shorten(solanaAddress, 6, 4)})` : ''} shortly.`
+          : 'USDC will arrive in your Starknet account shortly.',
+      );
       onChanged();
     } catch (error) {
       toast('error', 'Bridge failed', error instanceof Error ? error.message : String(error));
@@ -71,7 +85,10 @@ export function WithdrawCard({
 
   return (
     <div className="transfer-panel">
-      <p className="modal-sub">Move USDC from your trading balance back to your Starknet wallet.</p>
+      <p className="modal-sub">
+        Move USDC from your trading balance back to your {destinationLabel} wallet
+        {toSolana && solanaAddress ? ` (${shorten(solanaAddress, 6, 4)})` : ''}.
+      </p>
 
       <ol className="steps">
         <li className="step">
@@ -120,7 +137,7 @@ export function WithdrawCard({
         <li className="step">
           <div className="step-head">
             <span className="step-index">2</span>
-            <span>Bridge to Starknet</span>
+            <span>Bridge to {destinationLabel}</span>
           </div>
           <div className="form-row">
             <span className="muted">Ready to bridge</span>
@@ -152,7 +169,7 @@ export function WithdrawCard({
             {busy === 'bridge' ? (
               <span className="spinner dark" />
             ) : arbitrumUsdc && arbitrumUsdc >= MIN_BRIDGE ? (
-              `Bridge ${formatUsd(arbitrumUsdc)} to Starknet`
+              `Bridge ${formatUsd(arbitrumUsdc)} to ${destinationLabel}`
             ) : (
               'Nothing to bridge yet'
             )}

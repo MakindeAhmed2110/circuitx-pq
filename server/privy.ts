@@ -1,6 +1,11 @@
 import { PrivyClient, type Wallet } from '@privy-io/node';
 import { HttpError, readJson, withErrors } from './http.js';
-import { verifyStarknetSession, type StarknetSession } from './session.js';
+import {
+  verifySolanaSession,
+  verifyStarknetSession,
+  type SolanaSession,
+  type StarknetSession,
+} from './session.js';
 
 const FELT_HEX = /^0x[0-9a-fA-F]{1,64}$/;
 
@@ -8,7 +13,8 @@ type ChainType = 'starknet' | 'ethereum';
 
 export type Session =
   | { kind: 'privy'; userId: string }
-  | (StarknetSession & { kind: 'starknet' });
+  | (StarknetSession & { kind: 'starknet' })
+  | (SolanaSession & { kind: 'solana' });
 
 let client: PrivyClient | undefined;
 
@@ -54,6 +60,8 @@ export async function authenticate(request: Request): Promise<Session> {
 
   const sn = verifyStarknetSession(token);
   if (sn) return sn;
+  const sol = verifySolanaSession(token);
+  if (sol) return sol;
 
   try {
     const claims = await privy().utils().auth().verifyAccessToken(token);
@@ -104,6 +112,18 @@ export async function getOrCreateStarknetLoginWallet(
     });
 }
 
+/** App-owned wallets pegged to a Solana pubkey (funds Starknet + HL trading EVM). */
+export async function getOrCreateSolanaLoginWallet(solanaAddress: string, chainType: ChainType): Promise<Wallet> {
+  const key = `circuitx-${chainType}-sol-${solanaAddress}`;
+  return privy()
+    .wallets()
+    .create({
+      chain_type: chainType,
+      additional_signers: [{ signer_id: appSigner().signerId }],
+      idempotency_key: key,
+    });
+}
+
 /** Returns the user's wallet, refusing until the user has granted the app signer on it. */
 export async function requireWallet(session: Session, chainType: ChainType): Promise<Wallet> {
   if (session.kind === 'starknet') {
@@ -111,6 +131,9 @@ export async function requireWallet(session: Session, chainType: ChainType): Pro
       throw new HttpError(400, 'Starknet wallet login uses the connected extension wallet, not a server key');
     }
     return getOrCreateStarknetLoginWallet(session.address, 'ethereum');
+  }
+  if (session.kind === 'solana') {
+    return getOrCreateSolanaLoginWallet(session.address, chainType);
   }
   const wallet = await findWallet(session.userId, chainType);
   if (!wallet) throw new HttpError(409, `No ${chainType} wallet for this user yet`);
@@ -139,6 +162,21 @@ export const handleWallet = withErrors(async (request) => {
       signerId: appSigner().signerId,
       needsSigner: [] as string[],
       loginMethod: 'starknet' as const,
+      loginAddress: session.address,
+    };
+  }
+
+  if (session.kind === 'solana') {
+    const [starknet, ethereum] = await Promise.all([
+      getOrCreateSolanaLoginWallet(session.address, 'starknet'),
+      getOrCreateSolanaLoginWallet(session.address, 'ethereum'),
+    ]);
+    return {
+      wallet: toStarknetWalletResponse(starknet),
+      trading: { id: ethereum.id, address: ethereum.address },
+      signerId: appSigner().signerId,
+      needsSigner: [] as string[],
+      loginMethod: 'solana' as const,
       loginAddress: session.address,
     };
   }
@@ -174,7 +212,7 @@ export const handleSign = withErrors(async (request) => {
 
 export const handleExport = withErrors(async (request) => {
   const session = await authenticate(request);
-  // External Starknet login uses app-owned wallets — do not export keys to the browser.
+  // External Starknet login uses the connected extension — do not export app trading keys.
   if (session.kind === 'starknet') {
     throw new HttpError(403, 'Private key export is unavailable for Starknet wallet login');
   }

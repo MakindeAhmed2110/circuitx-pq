@@ -5,6 +5,8 @@ const API_ROUTES: Record<string, [module: string, handler: string]> = {
   '/api/wallet/starknet': ['/server/privy.ts', 'handleWallet'],
   '/api/wallet/starknet-nonce': ['/server/starknetAuth.ts', 'handleStarknetNonce'],
   '/api/wallet/starknet-login': ['/server/starknetAuth.ts', 'handleStarknetLogin'],
+  '/api/wallet/solana-nonce': ['/server/solanaAuth.ts', 'handleSolanaNonce'],
+  '/api/wallet/solana-login': ['/server/solanaAuth.ts', 'handleSolanaLogin'],
   '/api/wallet/sign': ['/server/privy.ts', 'handleSign'],
   '/api/wallet/export': ['/server/privy.ts', 'handleExport'],
   '/api/hl/exchange': ['/server/hyperliquid.ts', 'handleExchange'],
