@@ -5,6 +5,7 @@ import type { Market, MarketCategory } from '../../markets/context';
 import { squarify } from '../../lib/treemap';
 import { coinToMarket } from '../../lib/hyperliquid';
 import { formatCompactUsd, formatPercent, formatPrice } from '../../lib/format';
+import { CoinIcon } from '../CoinIcon';
 import { Tabs } from '../Tabs';
 
 const HEAT_TABS: { value: MarketCategory; label: string }[] = [
@@ -123,6 +124,8 @@ export function MarketsHeatmap({
                 const tileH = Math.max(0, h - GAP);
                 const showPrice = tileW > 110 && tileH > 64;
                 const showChange = tileW > 56 && tileH > 36;
+                const showIcon = tileW >= 52 && tileH >= 40;
+                const iconSize = tileW > 140 && tileH > 90 ? 22 : tileW > 90 ? 18 : 14;
                 return (
                   <motion.button
                     key={item.coin}
@@ -141,7 +144,10 @@ export function MarketsHeatmap({
                     onClick={() => navigate(`/trade/${coinToMarket(item.coin)}`)}
                     title={`${item.symbol} ${formatPercent(item.change24h)} · ${formatPrice(item.midPx)}`}
                   >
-                    <span className="markets-heatmap-symbol">{item.symbol}</span>
+                    <span className="markets-heatmap-head">
+                      {showIcon && <CoinIcon coin={item.coin} size={iconSize} />}
+                      <span className="markets-heatmap-symbol">{item.symbol}</span>
+                    </span>
                     {showChange && (
                       <span className="markets-heatmap-change">{formatPercent(item.change24h)}</span>
                     )}

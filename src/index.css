@@ -4005,11 +4005,28 @@ p {
   z-index: 2;
 }
 
+.markets-heatmap-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.markets-heatmap-head .coin-icon {
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.2);
+}
+
 .markets-heatmap-symbol {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .markets-heatmap-change {
