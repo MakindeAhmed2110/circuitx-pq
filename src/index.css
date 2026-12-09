@@ -3878,6 +3878,180 @@ p {
   margin-bottom: 16px;
 }
 
+.markets-view-tabs {
+  margin-bottom: 4px;
+}
+
+.markets-heatmap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+
+.markets-heatmap-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.markets-heatmap-slider {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  padding: 3px;
+  gap: 2px;
+}
+
+.markets-heatmap-slider .utab {
+  position: relative;
+  min-width: 84px;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+
+.markets-heatmap-slider .utab-indicator {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+}
+
+.markets-heatmap-window {
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.markets-heatmap-meta {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.markets-heatmap-meta > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.markets-heatmap-cap {
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.markets-heatmap-avg {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.markets-heatmap-frame {
+  position: relative;
+  width: 100%;
+  height: min(62vh, 640px);
+  min-height: 360px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background:
+    radial-gradient(ellipse 80% 60% at 20% 10%, rgba(88, 70, 160, 0.18), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 90% 80%, rgba(40, 90, 160, 0.12), transparent 50%),
+    rgba(8, 8, 12, 0.85);
+}
+
+.markets-heatmap-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.markets-heatmap-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.markets-heatmap-tile {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 2px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  border-radius: 2px;
+  color: rgba(255, 255, 255, 0.92);
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.markets-heatmap-tile:hover {
+  filter: brightness(1.12);
+  z-index: 2;
+}
+
+.markets-heatmap-tile:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.55);
+  outline-offset: -2px;
+  z-index: 2;
+}
+
+.markets-heatmap-symbol {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.markets-heatmap-change {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+.markets-heatmap-price {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+
+.markets-heatmap-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.markets-heatmap-scale {
+  flex: 1;
+  min-width: 120px;
+  max-width: 280px;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgb(180, 36, 48),
+    rgb(120, 40, 48),
+    rgb(48, 52, 58),
+    rgb(36, 100, 70),
+    rgb(28, 130, 75)
+  );
+}
+
+.markets-heatmap-legend-note {
+  margin-left: auto;
+}
+
 .markets-list {
   width: 100%;
 }
@@ -3942,6 +4116,37 @@ p {
     height: 36px;
     flex-shrink: 0;
     padding-inline: 14px;
+  }
+
+  .markets-view-tabs {
+    width: 100%;
+  }
+
+  .markets-heatmap-frame {
+    height: min(52vh, 480px);
+    min-height: 280px;
+  }
+
+  .markets-heatmap-cap {
+    font-size: 22px;
+  }
+
+  .markets-heatmap-avg {
+    font-size: 18px;
+  }
+
+  .markets-heatmap-legend-note {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .markets-heatmap-slider {
+    width: 100%;
+  }
+
+  .markets-heatmap-slider .utab {
+    flex: 1;
+    min-width: 0;
   }
 
   .markets-list {
