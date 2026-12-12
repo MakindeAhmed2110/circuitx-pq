@@ -4702,7 +4702,7 @@ p {
 }
 
 .referrals-stats {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .referrals-link-bar {
@@ -4827,6 +4827,12 @@ p {
 
 .referral-edit-btn:disabled {
   opacity: 0.4;
+}
+
+@media (max-width: 1100px) {
+  .referrals-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 @media (max-width: 900px) {
