@@ -2419,6 +2419,40 @@ p {
   color: var(--aqua);
 }
 
+.portfolio-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.wallet-kind-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.wallet-kind-chip.email {
+  background: rgba(184, 188, 249, 0.14);
+  color: var(--lavender);
+}
+
+.wallet-kind-chip.external {
+  background: rgba(19, 221, 197, 0.14);
+  color: var(--aqua);
+}
+
+.wallet-kind-chip.embedded {
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.72);
+}
+
 .wallet-balances {
   display: flex;
   align-items: center;

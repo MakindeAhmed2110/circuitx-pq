@@ -13,8 +13,23 @@ import { WithdrawCard } from '../components/portfolio/WithdrawCard';
 import { StarknetWalletCard } from '../components/portfolio/StarknetWalletCard';
 import { ArbitrumTransitCard } from '../components/portfolio/ArbitrumTransitCard';
 import { BridgeModal } from '../components/portfolio/BridgeModal';
+import type { LoginMethod } from '../wallet/context';
 
 const BALANCE_REFRESH_MS = 20_000;
+
+type WalletTag = 'email' | 'external' | 'embedded';
+
+function authTag(method: LoginMethod | null): { label: string; kind: WalletTag } | null {
+  if (!method) return null;
+  if (method === 'email') return { label: 'Email', kind: 'email' };
+  return { label: 'External wallet', kind: 'external' };
+}
+
+function walletTagLabel(tag: WalletTag): string {
+  if (tag === 'email') return 'Email';
+  if (tag === 'external') return 'External wallet';
+  return 'Embedded';
+}
 
 const STATUS_LABELS: Record<string, string> = {
   user_transfer_pending: 'Waiting for transfer',
@@ -35,11 +50,13 @@ interface AccountEntry {
   address: string | null;
   explorer?: string;
   note: string;
+  tag: WalletTag;
 }
 
 function AccountSwitcher({ accounts }: { accounts: AccountEntry[] }) {
-  const [activeId, setActiveId] = useState(accounts[0].id);
+  const [activeId, setActiveId] = useState(accounts[0]?.id ?? '');
   const active = accounts.find((a) => a.id === activeId) ?? accounts[0];
+  if (!active) return null;
 
   return (
     <motion.div
@@ -79,6 +96,7 @@ function AccountSwitcher({ accounts }: { accounts: AccountEntry[] }) {
           transition={{ duration: 0.2, ease: EASE }}
         >
           <span className="network-chip">{active.network}</span>
+          <span className={`wallet-kind-chip ${active.tag}`}>{walletTagLabel(active.tag)}</span>
           <span className="account-address mono" title={active.address ?? undefined}>
             {active.address ? shorten(active.address, 10, 8) : <span className="shimmer line-skeleton" />}
           </span>
@@ -149,12 +167,21 @@ export function PortfolioPage() {
     { label: 'Margin in use', value: formatUsd(account.marginUsed) },
     { label: 'Unrealized P&L', value: formatUsd(unrealized), tone: unrealized >= 0 ? 'up' : 'down' },
   ];
+  const signedInAs = authTag(loginMethod);
+  const starknetTag: WalletTag = loginMethod === 'starknet' ? 'external' : 'embedded';
 
   return (
     <div className="page portfolio">
       <div className="page-head">
         <div>
-          <h1 className="page-title">Portfolio</h1>
+          <div className="portfolio-title-row">
+            <h1 className="page-title">Portfolio</h1>
+            {signedInAs && (
+              <span className={`wallet-kind-chip ${signedInAs.kind}`} title="How you signed in">
+                {signedInAs.label}
+              </span>
+            )}
+          </div>
           <p className="muted">
             {solanaUser
               ? 'Fund from Solana USDC into trading, trade perpetuals, withdraw back to Solana.'
@@ -186,9 +213,13 @@ export function PortfolioPage() {
             network: 'Starknet',
             address,
             explorer: address ? `https://voyager.online/contract/${address}` : undefined,
-            note: solanaUser
-              ? 'Generated Starknet funds wallet (also usable for STRK spot)'
-              : 'Deposit from and withdraw to this account',
+            tag: starknetTag,
+            note:
+              loginMethod === 'starknet'
+                ? 'Connected Starknet extension wallet'
+                : solanaUser
+                  ? 'Embedded Starknet funds wallet (also usable for STRK spot)'
+                  : 'Embedded Starknet funds wallet — deposit from and withdraw to this account',
           },
           {
             id: 'trading',
@@ -196,10 +227,20 @@ export function PortfolioPage() {
             network: 'EVM',
             address: tradingAddress,
             explorer: tradingAddress ? `https://app.hyperliquid.xyz/explorer/address/${tradingAddress}` : undefined,
-            note: 'Holds your margin and positions',
+            tag: 'embedded',
+            note: 'Embedded trading wallet — holds your margin and positions',
           },
           ...(evmAddress
-            ? [{ id: 'login', label: 'Login', network: 'EVM', address: evmAddress, note: 'The wallet you signed in with' }]
+            ? [
+                {
+                  id: 'login',
+                  label: 'Login',
+                  network: 'EVM',
+                  address: evmAddress,
+                  tag: 'external' as const,
+                  note: 'External wallet you signed in with',
+                },
+              ]
             : []),
           ...(solanaAddress
             ? [
@@ -208,9 +249,10 @@ export function PortfolioPage() {
                   label: 'Login',
                   network: 'Solana',
                   address: solanaAddress,
+                  tag: 'external' as const,
                   note: solanaUser
-                    ? 'Fund trading from this Solana wallet (USDC via Layerswap)'
-                    : 'The Solana wallet you signed in with — trading accounts are pegged to it',
+                    ? 'External Solana wallet — fund trading with USDC via Layerswap'
+                    : 'External Solana wallet you signed in with',
                 },
               ]
             : []),
