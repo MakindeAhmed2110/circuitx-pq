@@ -81,9 +81,18 @@ const ICON_ALIASES: Record<string, string> = {
   HXMR: 'XMR',
 };
 
+/** Underlying ticker used for icon CDNs (aliases Unit / bridge wrappers). */
+export function iconSymbol(coin: string): string {
+  const symbol = coinSymbol(coin);
+  return ICON_ALIASES[symbol] ?? symbol;
+}
+
 /** Same-origin proxy — Hyperliquid CDN has no CORS, which breaks `<img crossOrigin>` + exports. */
 export function coinIcon(coin: string): string {
-  const symbol = coinSymbol(coin);
-  const icon = ICON_ALIASES[symbol] ?? symbol;
-  return `/coins/${icon}.svg`;
+  return `/coins/${iconSymbol(coin)}.svg`;
+}
+
+/** CoinMarketCap logo proxy — used when Hyperliquid has no SVG (or is slow). */
+export function cmcIcon(coin: string): string {
+  return `/api/cmc/logo?symbol=${encodeURIComponent(iconSymbol(coin))}`;
 }

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useState } from 'react';
 import { QrCode } from '../QrCode';
-import { coinIcon, coinSymbol } from '../../lib/hyperliquid';
+import { cmcIcon, coinIcon, coinSymbol } from '../../lib/hyperliquid';
 import { formatPercent, formatPrice } from '../../lib/format';
 import bgWide from '../../assets/pnl/bg-wide.png';
 import brandMark from '../../assets/pnl/brand-mark.png';
@@ -28,20 +28,26 @@ function PnlTokenIcon({ coin }: { coin: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    const url = coinIcon(coin);
     void (async () => {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`icon ${res.status}`);
-        const blob = await res.blob();
+      const asDataUrl = async (response: Response) => {
+        if (!response.ok) throw new Error(`icon ${response.status}`);
+        const blob = await response.blob();
         if (!blob.type.includes('svg') && !blob.type.includes('image')) throw new Error('not an image');
         const reader = new FileReader();
-        const dataUrl = await new Promise<string>((resolve, reject) => {
+        return new Promise<string>((resolve, reject) => {
           reader.onload = () => resolve(String(reader.result));
           reader.onerror = () => reject(reader.error ?? new Error('read failed'));
           reader.readAsDataURL(blob);
         });
-        if (!cancelled) setSrc(dataUrl);
+      };
+      try {
+        if (!cancelled) setSrc(await asDataUrl(await fetch(coinIcon(coin))));
+        return;
+      } catch {
+        /* CMC backup */
+      }
+      try {
+        if (!cancelled) setSrc(await asDataUrl(await fetch(cmcIcon(coin))));
       } catch {
         if (!cancelled) setSrc(null);
       }

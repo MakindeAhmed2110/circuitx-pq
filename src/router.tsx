@@ -5,6 +5,8 @@ import { DocsPage } from './pages/DocsPage';
 import { MarketsPage } from './pages/MarketsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PortfolioPage } from './pages/PortfolioPage';
+import { ReferralLandingPage } from './pages/ReferralLandingPage';
+import { ReferralsPage } from './pages/ReferralsPage';
 import { TradePage } from './pages/TradePage';
 import { DEFAULT_MARKET, DEFAULT_SPOT_MARKET, marketToSpot } from './lib/hyperliquid';
 
@@ -26,6 +28,8 @@ export const router = createBrowserRouter([
       },
       { path: 'markets', Component: MarketsPage },
       { path: 'portfolio', Component: PortfolioPage },
+      { path: 'referrals', Component: ReferralsPage },
+      { path: 'r/:code', Component: ReferralLandingPage },
       { path: 'docs', Component: DocsPage },
       { path: '*', Component: NotFoundPage },
     ],

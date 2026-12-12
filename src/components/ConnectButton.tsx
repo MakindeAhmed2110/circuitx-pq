@@ -68,6 +68,9 @@ export function ConnectButton() {
                 <Link className="dropdown-link" to="/portfolio" onClick={() => setOpen(false)}>
                   Deposit &amp; withdraw
                 </Link>
+                <Link className="dropdown-link" to="/referrals" onClick={() => setOpen(false)}>
+                  Referrals
+                </Link>
                 <button className="dropdown-link danger" onClick={() => void logout()}>
                   Log out
                 </button>

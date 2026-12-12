@@ -9,6 +9,7 @@ const NAV = [
   { to: '/trade/STRK-USDC', label: 'Spot' },
   { to: '/markets', label: 'Markets' },
   { to: '/portfolio', label: 'Portfolio' },
+  { to: '/referrals', label: 'Referrals' },
   { to: '/docs', label: 'Docs' },
 ];
 
@@ -27,6 +28,9 @@ function Footer() {
         </Link>
         <Link to="/portfolio" className="t-b3 muted">
           Portfolio
+        </Link>
+        <Link to="/referrals" className="t-b3 muted">
+          Referrals
         </Link>
         <Link to="/docs" className="t-b3 muted">
           Docs
@@ -53,7 +57,19 @@ export function RootLayout() {
           <nav className="nav">
             {NAV.map(({ to, label }) => {
               const active =
-                label === 'Spot' ? spot : label === 'Perps' ? section === 'trade' && !spot : label === 'Markets' ? section === 'markets' : label === 'Portfolio' ? section === 'portfolio' : label === 'Docs' ? section === 'docs' : false;
+                label === 'Spot'
+                  ? spot
+                  : label === 'Perps'
+                    ? section === 'trade' && !spot
+                    : label === 'Markets'
+                      ? section === 'markets'
+                      : label === 'Portfolio'
+                        ? section === 'portfolio'
+                        : label === 'Referrals'
+                          ? section === 'referrals'
+                          : label === 'Docs'
+                            ? section === 'docs'
+                            : false;
               return (
               <NavLink
                 key={to}

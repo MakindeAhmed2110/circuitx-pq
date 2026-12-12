@@ -12,8 +12,22 @@ import {
 } from './context';
 import { ConnectModal } from '../components/ConnectModal';
 import { authHeaders, callApi } from '../services/api';
+import { syncUser } from '../services/users';
+import { claimReferral } from '../services/referrals';
+import { clearPendingReferral, isReferralAccepted, readPendingReferral } from '../lib/referral';
 import { includeValidationInFees } from '../lib/starknetFees';
 import { disconnectStarknetWallet, reconnectStarknetWallet } from '../lib/starknetLogin';
+
+async function claimPendingReferral(accessToken: () => Promise<string>) {
+  const code = readPendingReferral();
+  if (!code || !isReferralAccepted()) return;
+  try {
+    await claimReferral(accessToken, code);
+    clearPendingReferral();
+  } catch (err) {
+    console.warn('referral claim failed', err);
+  }
+}
 
 const PRIVY_APP_ID = import.meta.env.VITE_PRIVY_APP_ID;
 export const STARKNET_NETWORK = import.meta.env.VITE_STARKNET_NETWORK ?? 'mainnet';
@@ -34,6 +48,13 @@ function detectLoginMethod(evmAddress: string | null, solanaAddress: string | nu
   if (solanaAddress) return 'solana';
   if (evmAddress) return 'evm';
   return 'email';
+}
+
+function privyEmail(user: { email?: { address?: string | null } | null; linkedAccounts?: Array<{ type: string; address?: string }> } | null): string | null {
+  const direct = user?.email?.address?.trim();
+  if (direct) return direct.toLowerCase();
+  const linked = user?.linkedAccounts?.find((account) => account.type === 'email')?.address?.trim();
+  return linked ? linked.toLowerCase() : null;
 }
 
 interface AccountResponse {
@@ -201,6 +222,14 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
             setDeployed(true);
             setStage('done');
             setError(null);
+            void syncUser(accessToken, {
+              signinMethod: 'starknet',
+              address: snSession!.loginAddress,
+              starknetWallet: snSession!.loginAddress,
+              tradingAddress: account.trading.address,
+            })
+              .then(() => claimPendingReferral(accessToken))
+              .catch((err) => console.warn('user sync failed', err));
             return;
           }
 
@@ -217,6 +246,14 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           setDeployed(true);
           setStage('done');
           setError(null);
+          void syncUser(accessToken, {
+            signinMethod: 'starknet',
+            address: snSession!.loginAddress,
+            starknetWallet: snSession!.loginAddress,
+            tradingAddress: account.trading.address,
+          })
+            .then(() => claimPendingReferral(accessToken))
+            .catch((err) => console.warn('user sync failed', err));
         } catch (err) {
           console.error('Starknet wallet setup failed', err);
           if (!cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -237,11 +274,28 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           const account = await withBackoff(() => callApi<AccountResponse>('/api/wallet/starknet', {}, accessToken));
           if (cancelled) return;
 
+          const method = solanaLogin
+            ? 'solana'
+            : detectLoginMethod(evmAddress, linkedSolanaAddress);
+
+          // User signs to grant the app signer on first connect.
           for (const walletId of account.needsSigner) {
             await withBackoff(() =>
               updateWalletRef.current(walletId, { additional_signers: [{ signer_id: account.signerId }] }),
             );
             if (cancelled) return;
+            // Persist as soon as the grant signature succeeds.
+            void syncUser(accessToken, {
+              signinMethod: method,
+              email: solanaLogin ? null : privyEmail(user),
+              address: solanaLogin
+                ? solSession?.loginAddress ?? linkedSolanaAddress
+                : method === 'evm'
+                  ? evmAddress
+                  : null,
+              starknetWallet: account.wallet?.address ?? null,
+              tradingAddress: account.trading.address,
+            }).catch((err) => console.warn('user sync failed', err));
           }
           if (cancelled) return;
           if (!account.wallet) throw new Error('Missing Starknet wallet from server');
@@ -249,7 +303,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           setTradingAddress(account.trading.address);
           if (solanaLogin) setLoginMethod('solana');
           else if (!loginMethod || loginMethod === 'email' || loginMethod === 'evm' || loginMethod === 'solana') {
-            setLoginMethod(detectLoginMethod(evmAddress, linkedSolanaAddress));
+            setLoginMethod(method);
           }
 
           setStage('starknet');
@@ -277,6 +331,20 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           setDeployed(result.deployed);
           setStage('done');
           setError(null);
+
+          void syncUser(accessToken, {
+            signinMethod: method,
+            email: solanaLogin ? null : privyEmail(user),
+            address: solanaLogin
+              ? solSession?.loginAddress ?? linkedSolanaAddress
+              : method === 'evm'
+                ? evmAddress
+                : null,
+            starknetWallet: account.wallet.address,
+            tradingAddress: account.trading.address,
+          })
+            .then(() => claimPendingReferral(accessToken))
+            .catch((err) => console.warn('user sync failed', err));
         } catch (err) {
           console.error('Wallet setup failed', err);
           if (!cancelled) setError(err instanceof Error ? err.message : String(err));

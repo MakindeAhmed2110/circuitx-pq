@@ -15,6 +15,12 @@ const API_ROUTES: Record<string, [module: string, handler: string]> = {
   '/api/bridge/withdraw': ['/server/layerswap.ts', 'handleBridgeWithdraw'],
   '/api/bridge/status': ['/server/layerswap.ts', 'handleBridgeStatus'],
   '/api/cmc/ohlcv': ['/server/cmc.ts', 'handleCmcOhlcv'],
+  '/api/cmc/logo': ['/server/cmc.ts', 'handleCmcLogo'],
+  '/api/users/sync': ['/server/userSync.ts', 'handleUserSync'],
+  '/api/referrals/resolve': ['/server/referrals.ts', 'handleReferralResolve'],
+  '/api/referrals/claim': ['/server/referrals.ts', 'handleReferralClaim'],
+  '/api/referrals/me': ['/server/referrals.ts', 'handleReferralMe'],
+  '/api/referrals/code': ['/server/referrals.ts', 'handleReferralSetCode'],
 };
 
 const SERVER_ENV = [
@@ -29,6 +35,11 @@ const SERVER_ENV = [
   'STARKNET_RPC_URL',
   'CMC_API_KEY',
   'COINMARKETCAP_API_KEY',
+  'SUPABASE_PROJECT_URL',
+  'SUPABASE_PUBLISHABLE_KEY',
+  'SUPABASE_DIRECT_CONNECTION_STRING_URL',
+  'DATABASE_URL',
+  'DATABASE_PW',
 ];
 
 function headerValue(value: string | string[] | undefined): string | undefined {

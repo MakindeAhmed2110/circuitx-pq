@@ -144,6 +144,76 @@ async function fetchDataApiOhlcv(interval: string, id: string): Promise<Candle[]
   });
 }
 
+const CMC_LOGO = 'https://s2.coinmarketcap.com/static/img/coins/64x64';
+/** symbol → CMC id (highest-ranked listing wins for shared tickers). */
+const logoIds = new Map<string, number>();
+let logoMapPromise: Promise<void> | null = null;
+
+async function ensureLogoMap(): Promise<void> {
+  if (logoIds.size > 0) return;
+  if (!logoMapPromise) {
+    logoMapPromise = (async () => {
+      // Top ~2k by market cap covers almost all HL crypto tickers without a Pro API key.
+      for (let start = 1; start <= 2001; start += 200) {
+        const params = new URLSearchParams({
+          start: String(start),
+          limit: '200',
+          sortBy: 'market_cap',
+          sortType: 'desc',
+          convert: 'USD',
+          cryptoType: 'all',
+          tagType: 'all',
+        });
+        const response = await fetch(`${CMC_DATA}/cryptocurrency/listing?${params}`, {
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) break;
+        const body = (await response.json()) as {
+          data?: { cryptoCurrencyList?: Array<{ id: number; symbol?: string }> };
+        };
+        const rows = body.data?.cryptoCurrencyList ?? [];
+        if (rows.length === 0) break;
+        for (const row of rows) {
+          const symbol = row.symbol?.trim().toUpperCase();
+          if (!symbol || logoIds.has(symbol)) continue;
+          logoIds.set(symbol, row.id);
+        }
+      }
+    })().catch((error) => {
+      logoMapPromise = null;
+      throw error;
+    });
+  }
+  await logoMapPromise;
+}
+
+/** GET → CoinMarketCap PNG logo for a ticker (HL SVG backup). */
+export async function handleCmcLogo(request: Request): Promise<Response> {
+  try {
+    if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+    const symbol = new URL(request.url).searchParams.get('symbol')?.trim().toUpperCase();
+    if (!symbol || !/^[\w.-]{1,32}$/.test(symbol)) return json({ error: 'Invalid symbol' }, 400);
+
+    await ensureLogoMap();
+    const id = logoIds.get(symbol);
+    if (!id) return json({ error: 'Logo not found' }, 404);
+
+    const upstream = await fetch(`${CMC_LOGO}/${id}.png`, { headers: { Accept: 'image/*' } });
+    if (!upstream.ok) return json({ error: 'Logo upstream failed' }, 502);
+    const bytes = await upstream.arrayBuffer();
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        'Content-Type': upstream.headers.get('content-type') ?? 'image/png',
+        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+      },
+    });
+  } catch (error) {
+    console.error(error);
+    return json({ error: 'CMC logo request failed' }, 502);
+  }
+}
+
 /** GET/POST → CoinMarketCap OHLCV for STRK. */
 export async function handleCmcOhlcv(request: Request): Promise<Response> {
   try {

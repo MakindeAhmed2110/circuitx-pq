@@ -14,6 +14,7 @@ import { CopyButton } from '../CopyButton';
 import type { Transfer } from '../../hooks/useTransfers';
 
 const PREVIEW_DEBOUNCE_MS = 450;
+const DEPOSIT_PRESETS = [50, 100, 500] as const;
 
 export function SolanaDepositCard({
   onDeposited,
@@ -34,9 +35,10 @@ export function SolanaDepositCard({
   useEffect(() => {
     setPreview(null);
     setPreviewError(null);
-    setDeposit(null);
-    setSwapId(null);
-    if (!num(amount)) return;
+    if (!num(amount)) {
+      setQuoting(false);
+      return;
+    }
     let cancelled = false;
     setQuoting(true);
     const timer = window.setTimeout(() => {
@@ -61,11 +63,12 @@ export function SolanaDepositCard({
   else if (preview && preview.usdcIn > preview.limits.max_amount)
     blocker = `Maximum deposit is ${formatUsd(preview.limits.max_amount)}`;
 
-  const create = async () => {
-    if (blocker) return;
+  const create = async (usdc: number) => {
+    if (!(usdc > 0) || loginMethod !== 'solana' || !solanaAddress || submitting) return;
+    setAmount(String(usdc));
     setSubmitting(true);
     try {
-      const result = await createSolanaDeposit(num(amount), accessToken);
+      const result = await createSolanaDeposit(usdc, accessToken);
       setDeposit(result.deposit);
       setSwapId(result.swapId);
       onSubmitted({
@@ -88,17 +91,37 @@ export function SolanaDepositCard({
     window.location.href = solanaPayUrl(deposit);
   };
 
+  const selectedPreset = DEPOSIT_PRESETS.find((value) => num(amount) === value) ?? null;
+  const canOneTap = loginMethod === 'solana' && Boolean(solanaAddress) && !submitting;
+  const bridgeLabel = num(amount) ? `Bridge ${formatUsd(num(amount))}` : 'Bridge USDC';
+
   return (
     <div className="transfer-panel">
       <p className="modal-sub">
         Bridge USDC from your Solana wallet ({solanaAddress ? shorten(solanaAddress, 6, 4) : '—'}) into your trading
-        balance via Layerswap.
+        balance via Layerswap. Tap a preset to start instantly.
       </p>
 
       {!deposit ? (
         <>
+          <div className="deposit-presets" role="group" aria-label="Deposit presets">
+            {DEPOSIT_PRESETS.map((value) => (
+              <motion.button
+                key={value}
+                type="button"
+                className={`deposit-preset ${selectedPreset === value ? 'active' : ''}`}
+                disabled={!canOneTap}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => void create(value)}
+              >
+                <span className="deposit-preset-label">Bridge</span>
+                <span className="deposit-preset-amount">${value}</span>
+              </motion.button>
+            ))}
+          </div>
+
           <label className="field big">
-            <span className="field-label">Amount (USDC)</span>
+            <span className="field-label">Or custom amount (USDC)</span>
             <input
               inputMode="decimal"
               placeholder="0.00"
@@ -145,10 +168,10 @@ export function SolanaDepositCard({
           <motion.button
             className="btn-place"
             disabled={Boolean(blocker) || submitting}
-            onClick={() => void create()}
+            onClick={() => void create(num(amount))}
             whileTap={{ scale: 0.98 }}
           >
-            {submitting ? <span className="spinner dark" /> : (blocker ?? 'Get Solana deposit address')}
+            {submitting ? <span className="spinner dark" /> : (blocker && num(amount) ? blocker : bridgeLabel)}
           </motion.button>
         </>
       ) : (

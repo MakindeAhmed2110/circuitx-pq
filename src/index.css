@@ -3118,6 +3118,57 @@ p {
   gap: 14px;
 }
 
+.deposit-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.deposit-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 64px;
+  padding: 12px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.deposit-preset:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.deposit-preset.active {
+  border-color: rgba(120, 220, 160, 0.45);
+  background: rgba(60, 140, 100, 0.18);
+}
+
+.deposit-preset:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.deposit-preset-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted, rgba(255, 255, 255, 0.55));
+}
+
+.deposit-preset-amount {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
 .token-picker {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -4520,6 +4571,286 @@ p {
 
   .pnl-share-stage .pnl-card {
     transform: scale(calc(min(360px, 100vw - 64px) / 1080));
+  }
+}
+
+/* ── Referrals / invite landing ───────────────────────────────── */
+.invite-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(6, 8, 12, 0.72);
+  backdrop-filter: blur(10px);
+}
+
+.invite-modal {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 28px 24px 22px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(160deg, rgba(24, 28, 36, 0.98), rgba(12, 14, 18, 0.98));
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  text-align: center;
+}
+
+.invite-glow {
+  position: absolute;
+  inset: -40% -20% auto;
+  height: 180px;
+  background: radial-gradient(circle, rgba(90, 200, 250, 0.28), transparent 70%);
+  pointer-events: none;
+}
+
+.invite-kicker {
+  position: relative;
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.invite-title {
+  position: relative;
+  margin: 0 0 8px;
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.invite-sub {
+  position: relative;
+  margin: 0 0 20px;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.invite-code-card {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.invite-code-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.invite-code {
+  font-size: 1.55rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.invite-ok {
+  color: #6dffa8;
+  font-size: 0.85rem;
+}
+
+.invite-warn {
+  color: #ffc86d;
+  font-size: 0.85rem;
+}
+
+.invite-actions {
+  position: relative;
+  display: grid;
+  gap: 10px;
+}
+
+.invite-accepted {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(109, 255, 168, 0.08);
+}
+
+.referral-landing .page-message {
+  min-height: 50vh;
+}
+
+.referrals-page {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 32px;
+}
+
+.referrals-head {
+  align-items: flex-start;
+}
+
+.referrals-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.referrals-stats {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.referrals-link-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+}
+
+.referrals-link-url {
+  margin-top: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+}
+
+.referrals-panel {
+  overflow: hidden;
+}
+
+.referrals-panel-head {
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.referrals-tabs {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.referrals-about {
+  display: grid;
+  gap: 12px;
+  padding: 20px 18px 24px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.referrals-about p {
+  max-width: 62ch;
+}
+
+.referrals-about .mono,
+.referrals-about strong {
+  color: var(--text);
+}
+
+.referrals-table-wrap {
+  overflow-x: auto;
+}
+
+.referrals-table {
+  width: 100%;
+}
+
+.referrals-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 48px 16px !important;
+}
+
+.referrals-table-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.enter-code-modal {
+  text-align: left;
+}
+
+.enter-code-modal .invite-title,
+.enter-code-modal .invite-sub {
+  text-align: left;
+}
+
+.enter-code-modal .field {
+  margin-bottom: 14px;
+}
+
+.enter-code-hint {
+  margin: -6px 0 12px;
+}
+
+.referral-code-card {
+  gap: 6px;
+}
+
+.referral-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.referral-code-row .summary-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.referral-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: color 0.15s var(--ease), background 0.15s var(--ease);
+}
+
+.referral-edit-btn:hover:not(:disabled) {
+  color: var(--aqua);
+  background: rgba(19, 221, 197, 0.08);
+}
+
+.referral-edit-btn:disabled {
+  opacity: 0.4;
+}
+
+@media (max-width: 900px) {
+  .referrals-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .referrals-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .referrals-actions {
+    justify-content: stretch;
+  }
+
+  .referrals-actions .btn-secondary,
+  .referrals-actions .btn-place {
+    flex: 1;
+  }
+
+  .referrals-link-bar {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

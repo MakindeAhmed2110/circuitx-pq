@@ -6,6 +6,7 @@ import {
   type SolanaSession,
   type StarknetSession,
 } from './session.js';
+import { externalIdFor, privySigninFromUser, upsertAppUser } from './users.js';
 
 const FELT_HEX = /^0x[0-9a-fA-F]{1,64}$/;
 
@@ -157,6 +158,13 @@ export const handleWallet = withErrors(async (request) => {
   if (session.kind === 'starknet') {
     // External Starknet login: funds stay on the connected wallet; only trading is app-managed.
     const ethereum = await getOrCreateStarknetLoginWallet(session.address, 'ethereum');
+    await upsertAppUser({
+      externalId: externalIdFor('starknet', session.address),
+      signinMethod: 'starknet',
+      address: session.address,
+      starknetWallet: session.address,
+      tradingAddress: ethereum.address,
+    });
     return {
       trading: { id: ethereum.id, address: ethereum.address },
       signerId: appSigner().signerId,
@@ -171,6 +179,13 @@ export const handleWallet = withErrors(async (request) => {
       getOrCreateSolanaLoginWallet(session.address, 'starknet'),
       getOrCreateSolanaLoginWallet(session.address, 'ethereum'),
     ]);
+    await upsertAppUser({
+      externalId: externalIdFor('solana', session.address),
+      signinMethod: 'solana',
+      address: session.address,
+      starknetWallet: starknet.address,
+      tradingAddress: ethereum.address,
+    });
     return {
       wallet: toStarknetWalletResponse(starknet),
       trading: { id: ethereum.id, address: ethereum.address },
@@ -182,10 +197,28 @@ export const handleWallet = withErrors(async (request) => {
   }
 
   const { userId } = session;
-  const [starknet, ethereum] = await Promise.all([
+  const [starknet, ethereum, privyUser] = await Promise.all([
     getOrCreateWallet(userId, 'starknet'),
     getOrCreateWallet(userId, 'ethereum'),
+    privy().users()._get(userId).catch(() => null),
   ]);
+
+  const identity = privyUser
+    ? privySigninFromUser(privyUser)
+    : {
+        externalId: `privy:${userId}`,
+        signinMethod: 'email' as const,
+        email: null,
+        address: null,
+        privyUserId: userId,
+      };
+
+  await upsertAppUser({
+    ...identity,
+    starknetWallet: starknet.address,
+    tradingAddress: ethereum.address,
+  });
+
   return {
     wallet: toStarknetWalletResponse(starknet),
     trading: { id: ethereum.id, address: ethereum.address },
@@ -207,6 +240,7 @@ export const handleSign = withErrors(async (request) => {
   const { signature } = await privy()
     .wallets()
     .rawSign(wallet.id, { params: { hash }, authorization_context: walletAuthorization() });
+
   return { signature };
 });
 

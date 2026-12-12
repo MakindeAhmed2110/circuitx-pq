@@ -7,6 +7,7 @@ import {
   issueSolanaSession,
   normalizeSolanaAddress,
 } from './session.js';
+import { externalIdFor, upsertAppUser } from './users.js';
 
 const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex');
 const STATEMENT = 'Sign in to CircuitX';
@@ -165,6 +166,14 @@ export const handleSolanaLogin = withErrors(async (request) => {
     getOrCreateSolanaLoginWallet(normalized, 'starknet'),
     getOrCreateSolanaLoginWallet(normalized, 'ethereum'),
   ]);
+
+  await upsertAppUser({
+    externalId: externalIdFor('solana', normalized),
+    signinMethod: 'solana',
+    address: normalized,
+    starknetWallet: starknet.address,
+    tradingAddress: ethereum.address,
+  });
 
   return {
     sessionToken: issueSolanaSession(normalized),

@@ -7,6 +7,7 @@ import {
   issueStarknetSession,
   normalizeStarknetAddress,
 } from './session.js';
+import { externalIdFor, upsertAppUser } from './users.js';
 
 const STARKNET_NETWORK = process.env.VITE_STARKNET_NETWORK === 'sepolia' ? 'sepolia' : 'mainnet';
 const DEFAULT_RPC =
@@ -111,6 +112,14 @@ export const handleStarknetLogin = withErrors(async (request) => {
 
   // Only mint the Hyperliquid trading account — the connected Starknet wallet is the funds wallet.
   const ethereum = await getOrCreateStarknetLoginWallet(normalized, 'ethereum');
+
+  await upsertAppUser({
+    externalId: externalIdFor('starknet', normalized),
+    signinMethod: 'starknet',
+    address: normalized,
+    starknetWallet: normalized,
+    tradingAddress: ethereum.address,
+  });
 
   return {
     sessionToken: issueStarknetSession(normalized),
