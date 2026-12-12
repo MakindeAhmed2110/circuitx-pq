@@ -50,8 +50,9 @@ export function formatTime(ms: number): string {
   return new Date(ms).toLocaleTimeString('en-US', { hour12: false });
 }
 
-export function formatDateTime(ms: number): string {
-  const d = new Date(ms);
+export function formatDateTime(value: number | string): string {
+  const d = new Date(typeof value === 'number' ? value : Date.parse(value));
+  if (Number.isNaN(d.getTime())) return '—';
   return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} ${d.toLocaleTimeString('en-US', {
     hour12: false,
   })}`;
