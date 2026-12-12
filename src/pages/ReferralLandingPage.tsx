@@ -77,14 +77,19 @@ export function ReferralLandingPage() {
     <div className="page referral-landing">
       <div className="page-message">
         <h1>You&apos;re invited to CircuitX</h1>
-        <p className="muted">Connect a wallet to join with this referral.</p>
+        <p className="muted">Apply the invite, then connect to join under this referral.</p>
         {status === 'ready' ? (
           <button className="btn-connect" onClick={goTrade}>
             Continue to trade
           </button>
         ) : (
-          <button className="btn-connect" onClick={login}>
-            Connect wallet
+          <button
+            className="btn-connect"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            View invite
           </button>
         )}
       </div>

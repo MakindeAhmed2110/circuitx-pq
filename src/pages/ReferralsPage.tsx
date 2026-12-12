@@ -303,46 +303,54 @@ export function ReferralsPage() {
       <AnimatePresence>
         {enterOpen && (
           <motion.div
-            className="invite-overlay"
+            className="modal-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setEnterOpen(false)}
+            onMouseDown={(event) => event.target === event.currentTarget && setEnterOpen(false)}
           >
             <motion.div
-              className="invite-modal enter-code-modal"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.28, ease: EASE }}
-              onClick={(event) => event.stopPropagation()}
+              className="modal invite-modal enter-code-modal"
+              role="dialog"
+              aria-modal="true"
+              initial={{ opacity: 0, y: 18, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              onMouseDown={(event) => event.stopPropagation()}
             >
-              <h2 className="invite-title">Enter invite code</h2>
-              <p className="invite-sub">Paste a nickname or wallet from a friend&apos;s invite link.</p>
-              <label className="field big">
-                <span className="field-label">Invite code</span>
-                <input
-                  autoFocus
-                  placeholder="nickname or 0x…"
-                  value={enterCode}
-                  onChange={(event) => setEnterCode(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void submitEnterCode();
-                  }}
-                />
-              </label>
-              <div className="invite-actions">
-                <motion.button
-                  className="btn-place"
-                  whileTap={{ scale: 0.98 }}
-                  disabled={enterBusy || !enterCode.trim()}
-                  onClick={() => void submitEnterCode()}
-                >
-                  {enterBusy ? <span className="spinner dark" /> : 'Apply code'}
-                </motion.button>
-                <button type="button" className="btn-secondary" onClick={() => setEnterOpen(false)}>
-                  Cancel
-                </button>
+              <div className="modal-glow" />
+              <button className="modal-close" onClick={() => setEnterOpen(false)} aria-label="Close">
+                ×
+              </button>
+              <h2 className="modal-title">Enter invite code</h2>
+              <div className="connect-body">
+                <p className="modal-sub">Paste a nickname or wallet from a friend&apos;s invite link.</p>
+                <label className="field big">
+                  <span className="field-label">Invite code</span>
+                  <input
+                    autoFocus
+                    placeholder="nickname or 0x…"
+                    value={enterCode}
+                    onChange={(event) => setEnterCode(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void submitEnterCode();
+                    }}
+                  />
+                </label>
+                <div className="invite-actions">
+                  <motion.button
+                    className="btn-place"
+                    whileTap={{ scale: 0.98 }}
+                    disabled={enterBusy || !enterCode.trim()}
+                    onClick={() => void submitEnterCode()}
+                  >
+                    {enterBusy ? <span className="spinner dark" /> : 'Apply code'}
+                  </motion.button>
+                  <button type="button" className="btn-secondary" onClick={() => setEnterOpen(false)}>
+                    Cancel
+                  </button>
+                </div>
               </div>
             </motion.div>
           </motion.div>
@@ -352,54 +360,62 @@ export function ReferralsPage() {
       <AnimatePresence>
         {editOpen && (
           <motion.div
-            className="invite-overlay"
+            className="modal-backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setEditOpen(false)}
+            onMouseDown={(event) => event.target === event.currentTarget && setEditOpen(false)}
           >
             <motion.div
-              className="invite-modal enter-code-modal"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.28, ease: EASE }}
-              onClick={(event) => event.stopPropagation()}
+              className="modal invite-modal enter-code-modal"
+              role="dialog"
+              aria-modal="true"
+              initial={{ opacity: 0, y: 18, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.97 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              onMouseDown={(event) => event.stopPropagation()}
             >
-              <h2 className="invite-title">Edit invite nickname</h2>
-              <p className="invite-sub">
-                3–16 characters, letters, numbers, underscore. Leave blank to use your wallet address again.
-              </p>
-              <label className="field big">
-                <span className="field-label">Nickname</span>
-                <input
-                  autoFocus
-                  maxLength={16}
-                  placeholder="e.g. ahmed"
-                  value={editCode}
-                  onChange={(event) => setEditCode(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void submitEditCode(editCode);
-                  }}
-                />
-              </label>
-              {walletCode && (
-                <p className="t-b3 muted enter-code-hint">
-                  Default wallet code: <span className="mono">{shorten(walletCode, 8, 6)}</span>
+              <div className="modal-glow" />
+              <button className="modal-close" onClick={() => setEditOpen(false)} aria-label="Close">
+                ×
+              </button>
+              <h2 className="modal-title">Edit invite nickname</h2>
+              <div className="connect-body">
+                <p className="modal-sub">
+                  3–16 characters, letters, numbers, underscore. Leave blank to use your wallet address again.
                 </p>
-              )}
-              <div className="invite-actions">
-                <motion.button
-                  className="btn-place"
-                  whileTap={{ scale: 0.98 }}
-                  disabled={editBusy}
-                  onClick={() => void submitEditCode(editCode)}
-                >
-                  {editBusy ? <span className="spinner dark" /> : editCode.trim() ? 'Save nickname' : 'Use wallet default'}
-                </motion.button>
-                <button type="button" className="btn-secondary" onClick={() => setEditOpen(false)}>
-                  Cancel
-                </button>
+                <label className="field big">
+                  <span className="field-label">Nickname</span>
+                  <input
+                    autoFocus
+                    maxLength={16}
+                    placeholder="e.g. ahmed"
+                    value={editCode}
+                    onChange={(event) => setEditCode(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void submitEditCode(editCode);
+                    }}
+                  />
+                </label>
+                {walletCode && (
+                  <p className="t-b3 muted enter-code-hint">
+                    Default wallet code: <span className="mono">{shorten(walletCode, 8, 6)}</span>
+                  </p>
+                )}
+                <div className="invite-actions">
+                  <motion.button
+                    className="btn-place"
+                    whileTap={{ scale: 0.98 }}
+                    disabled={editBusy}
+                    onClick={() => void submitEditCode(editCode)}
+                  >
+                    {editBusy ? <span className="spinner dark" /> : editCode.trim() ? 'Save nickname' : 'Use wallet default'}
+                  </motion.button>
+                  <button type="button" className="btn-secondary" onClick={() => setEditOpen(false)}>
+                    Cancel
+                  </button>
+                </div>
               </div>
             </motion.div>
           </motion.div>
