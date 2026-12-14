@@ -11,10 +11,11 @@ import { useStarknetBalances, WALLET_TOKENS, type WalletSymbol } from '../../hoo
 import { useTransfers } from '../../hooks/useTransfers';
 import { Sheet } from '../portfolio/StarknetWalletCard';
 import { WithdrawCard, MIN_BRIDGE, MIN_GAS_ETH } from '../portfolio/WithdrawCard';
-import { executeAvnuSwap, getAvnuQuote, type AvnuSellSymbol } from '../../services/avnuSwap';
+import { executeAvnuSwap, getAvnuQuote } from '../../services/avnuSwap';
+import { avnuSpotDisplay } from '../../lib/avnuSpot';
 import { gasPlan, gasReserve, NO_GAS_MESSAGE } from '../../lib/starknetFees';
 import { arbitrumEthBalance, arbitrumUsdcBalance } from '../../lib/arbitrum';
-import { formatSize, formatUsd, num } from '../../lib/format';
+import { formatPrice, formatSize, formatUsd, num } from '../../lib/format';
 
 type Side = 'buy' | 'sell';
 type PayWith = Extract<WalletSymbol, 'USDC' | 'USDT' | 'WBTC'>;
@@ -74,19 +75,21 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
   const [arbEth, setArbEth] = useState<number | null>(null);
 
   const isBuy = side === 'buy';
-  const sellSymbol: AvnuSellSymbol = isBuy ? payWith : 'STRK';
-  const buySymbol: AvnuSellSymbol = isBuy ? 'STRK' : 'USDC';
-  const sellToken = WALLET_TOKENS.find((t) => t.symbol === sellSymbol)!;
-  const buyToken = WALLET_TOKENS.find((t) => t.symbol === buySymbol)!;
+  const assetSymbol = market.symbol as WalletSymbol;
+  const display = market.display ?? avnuSpotDisplay(market.symbol);
+  const sellSymbol: WalletSymbol = isBuy ? payWith : assetSymbol;
+  const buySymbol: WalletSymbol = isBuy ? assetSymbol : 'USDC';
+  const sellToken = WALLET_TOKENS.find((t) => t.symbol === sellSymbol);
+  const buyToken = WALLET_TOKENS.find((t) => t.symbol === buySymbol);
   const available = starknet.balances[sellSymbol] ?? 0;
   const plan = gasPlan(starknet.balances);
   const spendable = Math.max(0, available - gasReserve(plan, sellSymbol));
   const value = num(amount);
-  const mid = market.midPx || starknet.priceOf(WALLET_TOKENS.find((t) => t.symbol === 'STRK')!) || 0;
+  const mid = market.midPx || 0;
   const notional = isBuy
     ? payWith === 'USDC' || payWith === 'USDT'
       ? value
-      : value * starknet.priceOf(sellToken)
+      : value * (sellToken ? starknet.priceOf(sellToken) : 0)
     : value * mid;
 
   useEffect(() => {
@@ -135,9 +138,10 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [address, amount, value, spendable, sellSymbol, buySymbol]);
+  }, [address, amount, value, spendable, sellSymbol, buySymbol, market.symbol]);
 
   const fundingHint = useMemo(() => {
+    if (!isBuy && (starknet.balances[assetSymbol] ?? 0) > 0) return null;
     if ((starknet.balances.USDC ?? 0) > 0 || (starknet.balances.USDT ?? 0) > 0 || (starknet.balances.WBTC ?? 0) > 0) {
       return null;
     }
@@ -145,7 +149,7 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
       return 'Move USDC from your trading wallet to Starknet to buy STRK';
     }
     return 'Deposit USDC to Starknet, or bridge from your trading wallet';
-  }, [starknet.balances, account.withdrawable, arbUsdc]);
+  }, [starknet.balances, account.withdrawable, arbUsdc, isBuy, assetSymbol]);
 
   let blocker: string | null = null;
   if (!wallet || !address) blocker = 'Connect wallet';
@@ -167,8 +171,8 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
       const result = await executeAvnuSwap({ wallet, quoteId: quote.quoteId, gas: plan });
       toast(
         'success',
-        isBuy ? 'Bought STRK' : 'Sold STRK',
-        `${formatSize(quote.buyOut, buyToken.displayDecimals)} ${buySymbol} · ${result.txHash.slice(0, 10)}…`,
+        isBuy ? `Bought ${display}` : `Sold ${display}`,
+        `${formatSize(quote.buyOut, buyToken?.displayDecimals ?? 4)} ${isBuy ? display : buySymbol} · ${result.txHash.slice(0, 10)}…`,
       );
       setAmount('');
       setQuoteOut(null);
@@ -204,7 +208,7 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
         {submitting ? (
           <span className="spinner dark" />
         ) : (
-          (blocker ?? `${isBuy ? 'Buy' : 'Sell'} STRK via AVNU`)
+          (blocker ?? `${isBuy ? 'Buy' : 'Sell'} ${display} via AVNU`)
         )}
       </motion.button>
     );
@@ -256,13 +260,13 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
 
       <div className="glass-box">
         <span className="glass-box-col">
-          <span className="t-b3 muted">STRK price</span>
-          <span className={`t-h3 ${isBuy ? 'up' : 'down'}`}>{mid ? formatUsd(mid) : '—'}</span>
+          <span className="t-b3 muted">{display} price</span>
+          <span className={`t-h3 ${isBuy ? 'up' : 'down'}`}>{mid ? `$${formatPrice(mid)}` : '—'}</span>
         </span>
         <span className="glass-box-col end">
           <span className="t-b3 muted">Available</span>
           <span className="t-h4">
-            {formatSize(spendable, sellToken.displayDecimals)} {sellSymbol}
+            {formatSize(spendable, sellToken?.displayDecimals ?? 4)} {isBuy ? sellSymbol : display}
           </span>
         </span>
       </div>
@@ -272,7 +276,7 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
           label={`You ${isBuy ? 'pay' : 'sell'}`}
           value={amount}
           onChange={setAmount}
-          suffix={sellSymbol}
+          suffix={isBuy ? sellSymbol : display}
           onSuffix={() => setAmount(String(Math.floor(spendable * 1e6) / 1e6))}
         />
         <div className="form-row">
@@ -294,7 +298,7 @@ export function StarknetSpotOrderForm({ market }: { market: SpotMarket }) {
 
       <div className="order-summary">
         {[
-          ['You receive:', quoting ? 'Quoting…' : quoteOut != null ? `${formatSize(quoteOut, buyToken.displayDecimals)} ${buySymbol}` : '—'],
+          ['You receive:', quoting ? 'Quoting…' : quoteOut != null ? `${formatSize(quoteOut, buyToken?.displayDecimals ?? 4)} ${isBuy ? display : buySymbol}` : '—'],
           ['Est. value:', notional ? formatUsd(notional) : '—'],
           ['Route:', 'AVNU aggregator'],
           ['Gas:', plan ? (plan.token === 'STRK' ? 'STRK' : 'USDC paymaster') : '—'],

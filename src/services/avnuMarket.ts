@@ -1,6 +1,7 @@
 import { Amount, mainnetTokens, type Token } from 'starkzap';
 import type { BookLevel, OrderBook, Trade } from '../hooks/useMarketData';
 import type { Candle } from '../hooks/useMarketData';
+import { avnuSpotAsset } from '../lib/avnuSpot';
 
 const IMPULSE = 'https://starknet.impulse.avnu.fi/v3';
 const SWAP = 'https://starknet.api.avnu.fi/swap/v3';
@@ -8,8 +9,19 @@ const SWAP = 'https://starknet.api.avnu.fi/swap/v3';
 export const STRK_ADDRESS = mainnetTokens.STRK.address;
 export const USDC_ADDRESS = mainnetTokens.USDC.address;
 
-const DEPTH_USDC = [50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000];
-const DEPTH_STRK = [500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000];
+const DEPTH_USD = [50, 100, 250, 500, 1_000, 2_500, 5_000, 10_000];
+
+function assetOf(symbol: string) {
+  const asset = avnuSpotAsset(symbol);
+  if (!asset) throw new Error(`Unknown Starknet spot market ${symbol}`);
+  return asset;
+}
+
+function amountString(value: number, decimals: number): string {
+  const places = Math.min(Math.max(decimals, 0), 12);
+  const fixed = value.toFixed(places);
+  return fixed.replace(/\.?0+$/, '') || '0';
+}
 
 function toHex(amount: string, token: Token): string {
   return `0x${Amount.parse(amount, token).toBase().toString(16)}`;
@@ -25,6 +37,7 @@ async function quote(sell: Token, buy: Token, sellAmount: string) {
     buyTokenAddress: buy.address,
     sellAmount: toHex(sellAmount, sell),
     size: '1',
+    integratorName: 'CircuitX',
   });
   const response = await fetch(`${SWAP}/quotes?${params}`);
   if (!response.ok) throw new Error(`AVNU quote ${response.status}`);
@@ -36,12 +49,11 @@ async function quote(sell: Token, buy: Token, sellAmount: string) {
   }>;
   const q = quotes[0];
   if (!q) throw new Error('No AVNU quote');
-  const sellOut = fromHex(q.sellAmount, sell);
-  const buyOut = fromHex(q.buyAmount, buy);
-  // Price always as USDC per STRK for the STRK/USDC pair.
-  const buyingStrk = buy.address === mainnetTokens.STRK.address;
-  const px = buyingStrk ? (buyOut > 0 ? sellOut / buyOut : 0) : sellOut > 0 ? buyOut / sellOut : 0;
-  return { sellOut, buyOut, px, usd: q.sellAmountInUsd };
+  return {
+    sellOut: fromHex(q.sellAmount, sell),
+    buyOut: fromHex(q.buyAmount, buy),
+    usd: q.sellAmountInUsd,
+  };
 }
 
 function cumulative(levels: { px: number; sz: number }[]): BookLevel[] {
@@ -52,34 +64,29 @@ function cumulative(levels: { px: number; sz: number }[]): BookLevel[] {
   });
 }
 
-/** Aggregator depth by quoting increasing sizes on both sides (USDC↔STRK). */
-export async function fetchAvnuOrderBook(): Promise<OrderBook> {
-  const [buyQuotes, sellQuotes] = await Promise.all([
-    Promise.allSettled(DEPTH_USDC.map((usd) => quote(mainnetTokens.USDC, mainnetTokens.STRK, String(usd)))),
-    Promise.allSettled(DEPTH_STRK.map((strk) => quote(mainnetTokens.STRK, mainnetTokens.USDC, String(strk)))),
-  ]);
-
-  // Asks = buy STRK with USDC (what you'd pay per STRK at that depth).
+function bookFromQuotes(
+  buys: Array<{ sellOut: number; buyOut: number } | undefined>,
+  sells: Array<{ sellOut: number; buyOut: number } | undefined>,
+): OrderBook {
   const asksRaw: { px: number; sz: number }[] = [];
-  let prevBuyStrk = 0;
-  for (const result of buyQuotes) {
-    if (result.status !== 'fulfilled') continue;
-    const { sellOut: usdcIn, buyOut: strkOut } = result.value;
-    const px = strkOut > 0 ? usdcIn / strkOut : 0;
-    const sz = Math.max(0, strkOut - prevBuyStrk);
-    prevBuyStrk = strkOut;
+  let prevBuy = 0;
+  for (const result of buys) {
+    if (!result) continue;
+    const { sellOut: usdcIn, buyOut: tokenOut } = result;
+    const px = tokenOut > 0 ? usdcIn / tokenOut : 0;
+    const sz = Math.max(0, tokenOut - prevBuy);
+    prevBuy = tokenOut;
     if (sz > 0 && px > 0) asksRaw.push({ px, sz });
   }
 
-  // Bids = sell STRK for USDC (what you'd receive per STRK at that depth).
   const bidsRaw: { px: number; sz: number }[] = [];
-  let prevSellStrk = 0;
-  for (const result of sellQuotes) {
-    if (result.status !== 'fulfilled') continue;
-    const { sellOut: strkIn, buyOut: usdcOut } = result.value;
-    const px = strkIn > 0 ? usdcOut / strkIn : 0;
-    const sz = Math.max(0, strkIn - prevSellStrk);
-    prevSellStrk = strkIn;
+  let prevSell = 0;
+  for (const result of sells) {
+    if (!result) continue;
+    const { sellOut: tokenIn, buyOut: usdcOut } = result;
+    const px = tokenIn > 0 ? usdcOut / tokenIn : 0;
+    const sz = Math.max(0, tokenIn - prevSell);
+    prevSell = tokenIn;
     if (sz > 0 && px > 0) bidsRaw.push({ px, sz });
   }
 
@@ -93,9 +100,58 @@ export async function fetchAvnuOrderBook(): Promise<OrderBook> {
   return { bids, asks, spread, spreadPct: bestAsk ? (spread / bestAsk) * 100 : 0 };
 }
 
-export async function fetchAvnuMid(): Promise<number> {
-  const q = await quote(mainnetTokens.USDC, mainnetTokens.STRK, '100');
-  return q.px;
+/** Aggregator depth by quoting increasing USD sizes on both sides against USDC. */
+export async function fetchAvnuOrderBook(
+  symbol = 'STRK',
+  opts: { knownMid?: number; onPartial?: (book: OrderBook) => void } = {},
+): Promise<OrderBook> {
+  const asset = assetOf(symbol);
+  const token = asset.token;
+  const buys: Array<{ sellOut: number; buyOut: number } | undefined> = DEPTH_USD.map(() => undefined);
+  const sells: Array<{ sellOut: number; buyOut: number } | undefined> = DEPTH_USD.map(() => undefined);
+
+  const publish = () => {
+    if (!opts.onPartial) return;
+    const book = bookFromQuotes(buys, sells);
+    if (book.bids.length && book.asks.length) opts.onPartial(book);
+  };
+
+  const midPromise =
+    opts.knownMid && opts.knownMid > 0 ? Promise.resolve(opts.knownMid) : fetchAvnuMid(symbol);
+
+  const buyJobs = DEPTH_USD.map((usd, index) =>
+    quote(mainnetTokens.USDC, token, String(usd))
+      .then((result) => {
+        buys[index] = result;
+        publish();
+      })
+      .catch(() => undefined),
+  );
+
+  const mid = await midPromise.catch(() => 0);
+  const sellJobs =
+    mid > 0
+      ? DEPTH_USD.map((usd, index) => {
+          const size = usd / mid;
+          return quote(token, mainnetTokens.USDC, amountString(size, token.decimals))
+            .then((result) => {
+              sells[index] = result;
+              publish();
+            })
+            .catch(() => undefined);
+        })
+      : [];
+
+  await Promise.all([...buyJobs, ...sellJobs]);
+  const book = bookFromQuotes(buys, sells);
+  if (!book.bids.length && !book.asks.length) throw new Error('AVNU depth unavailable');
+  return book;
+}
+
+export async function fetchAvnuMid(symbol = 'STRK'): Promise<number> {
+  const token = assetOf(symbol).token;
+  const q = await quote(mainnetTokens.USDC, token, '100');
+  return q.buyOut > 0 ? q.sellOut / q.buyOut : 0;
 }
 
 /** Live AVNU “prints” — each poll that moves the mid becomes a buy/sell tick. */
@@ -120,8 +176,38 @@ const CANDLE_RES: Record<string, string> = {
   '1d': '1D',
 };
 
+function candlesFromLine(
+  points: Array<{ date: string; value: number }>,
+  lookbackMs: number,
+): Candle[] {
+  const cutoff = Date.now() - lookbackMs;
+  const rows = points
+    .map((p) => ({ time: Date.parse(p.date), price: p.value }))
+    .filter((p) => Number.isFinite(p.time) && p.price > 0 && p.time >= cutoff)
+    .sort((a, b) => a.time - b.time);
+  return rows.map((p, i) => {
+    const open = rows[i - 1]?.price ?? p.price;
+    const close = p.price;
+    return {
+      time: p.time,
+      open,
+      high: Math.max(open, close),
+      low: Math.min(open, close),
+      close,
+      volume: 0,
+    };
+  });
+}
+
+async function fetchAvnuPriceLine(symbol: string, lookbackMs: number): Promise<Candle[]> {
+  const response = await fetch(`${IMPULSE}/tokens/${assetOf(symbol).token.address}`);
+  if (!response.ok) throw new Error(`AVNU token ${response.status}`);
+  const body = (await response.json()) as { linePriceFeedInUsd?: Array<{ date: string; value: number }> };
+  return candlesFromLine(body.linePriceFeedInUsd ?? [], lookbackMs);
+}
+
 /** AVNU impulse OHLCV — used when CoinMarketCap is unavailable. */
-export async function fetchAvnuCandles(interval: string, lookbackMs: number): Promise<Candle[]> {
+export async function fetchAvnuCandles(interval: string, lookbackMs: number, symbol = 'STRK'): Promise<Candle[]> {
   const end = new Date();
   const start = new Date(end.getTime() - lookbackMs);
   const resolution = CANDLE_RES[interval] ?? '15';
@@ -130,28 +216,69 @@ export async function fetchAvnuCandles(interval: string, lookbackMs: number): Pr
     endDate: end.toISOString(),
     resolution,
   });
-  const response = await fetch(`${IMPULSE}/tokens/${STRK_ADDRESS}/prices/candle?${params}`);
-  if (!response.ok) throw new Error(`AVNU candles ${response.status}`);
-  const rows = (await response.json()) as Array<{
-    date: string;
-    open: number;
-    high: number;
-    low: number;
-    close: number;
-    volume: number;
-  }>;
-  return rows.map((c) => ({
-    time: Date.parse(c.date),
-    open: c.open,
-    high: c.high,
-    low: c.low,
-    close: c.close,
-    volume: c.volume ?? 0,
-  }));
+  try {
+    const response = await fetch(`${IMPULSE}/tokens/${assetOf(symbol).token.address}/prices/candle?${params}`);
+    if (response.ok) {
+      const rows = (await response.json()) as Array<{
+        date: string;
+        open: number;
+        high: number;
+        low: number;
+        close: number;
+        volume: number;
+      }>;
+      const candles = rows.map((c) => ({
+        time: Date.parse(c.date),
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume ?? 0,
+      }));
+      if (candles.length) return candles;
+    }
+  } catch {
+    // Impulse candles are unavailable for some intervals; use the hourly price line.
+  }
+
+  if (interval === '1d') {
+    try {
+      const daily = new URLSearchParams({
+        startDate: start.toISOString(),
+        endDate: end.toISOString(),
+        resolution: '1D',
+      });
+      const response = await fetch(`${IMPULSE}/tokens/${assetOf(symbol).token.address}/prices/candle?${daily}`);
+      if (response.ok) {
+        const rows = (await response.json()) as Array<{
+          date: string;
+          open: number;
+          high: number;
+          low: number;
+          close: number;
+          volume: number;
+        }>;
+        if (rows.length) {
+          return rows.map((c) => ({
+            time: Date.parse(c.date),
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            volume: c.volume ?? 0,
+          }));
+        }
+      }
+    } catch {
+      // Fall through to the price line.
+    }
+  }
+
+  return fetchAvnuPriceLine(symbol, lookbackMs);
 }
 
-export async function fetchAvnuTokenStats() {
-  const response = await fetch(`${IMPULSE}/tokens/${STRK_ADDRESS}`);
+export async function fetchAvnuTokenStats(symbol = 'STRK') {
+  const response = await fetch(`${IMPULSE}/tokens/${assetOf(symbol).token.address}`);
   if (!response.ok) throw new Error(`AVNU token ${response.status}`);
   return (await response.json()) as {
     starknet: {

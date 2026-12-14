@@ -218,7 +218,7 @@ export function PortfolioPage() {
               loginMethod === 'starknet'
                 ? 'Connected Starknet extension wallet'
                 : solanaUser
-                  ? 'Embedded Starknet funds wallet (also usable for STRK spot)'
+                  ? 'Embedded Starknet funds wallet (also usable for Starknet spot)'
                   : 'Embedded Starknet funds wallet — deposit from and withdraw to this account',
           },
           {

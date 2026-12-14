@@ -27,12 +27,14 @@ export interface Market {
 
 export type SpotVenue = 'hyperliquid' | 'avnu';
 
-/** Spot pair: Hyperliquid CLOB or Starknet AVNU (STRK). */
+/** Spot pair: Hyperliquid CLOB or Starknet AVNU spot. */
 export interface SpotMarket {
   /** Order-book coin: `PURR/USDC` / `@<index>` on HL, or `avnu:STRK` on Starknet. */
   coin: string;
-  /** Base ticker, e.g. `HYPE` or `STRK`. */
+  /** Base ticker, e.g. `HYPE` or `STRK`. AVNU route keys are uppercase (`STRKBTC`). */
   symbol: string;
+  /** UI ticker when it differs from the route key, e.g. `strkBTC`. */
+  display?: string;
   base: string;
   quote: string;
   venue: SpotVenue;

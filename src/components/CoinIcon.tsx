@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { cmcIcon, coinIcon, coinSymbol } from '../lib/hyperliquid';
+import { avnuLogo } from '../lib/avnuSpot';
 
 const HL_TIMEOUT_MS = 700;
 /** Resolved object/data URLs — shared so the markets list does not refetch every row. */
@@ -48,12 +49,17 @@ async function resolveIcon(coin: string): Promise<string | null> {
       try {
         const cmc = await fetch(cmcIcon(coin));
         const url = await readImageUrl(cmc);
-        iconCache.set(coin, url);
-        return url;
+        if (url) {
+          iconCache.set(coin, url);
+          return url;
+        }
       } catch {
-        iconCache.set(coin, null);
-        return null;
+        // Fall through to the Starknet token logo.
       }
+
+      const fallback = avnuLogo(coin) ?? null;
+      iconCache.set(coin, fallback);
+      return fallback;
     } finally {
       inflight.delete(coin);
     }

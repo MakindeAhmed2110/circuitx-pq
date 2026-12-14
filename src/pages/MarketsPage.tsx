@@ -103,9 +103,10 @@ export function MarketsPage() {
     const dir = sort.desc ? -1 : 1;
     const value = (m: (typeof spotMarkets)[number]) =>
       sort.key === 'midPx' || sort.key === 'change24h' || sort.key === 'dayNtlVlm' ? m[sort.key] : 0;
-    return spotMarkets
-      .filter((m) => m.symbol.toLowerCase().includes(q))
+    const sorted = spotMarkets
+      .filter((m) => m.symbol.toLowerCase().includes(q) || (m.display ?? '').toLowerCase().includes(q))
       .sort((a, b) => (sort.key === 'coin' ? a.symbol.localeCompare(b.symbol) * dir : (value(a) - value(b)) * dir));
+    return [...sorted.filter((m) => m.symbol === 'CUIT'), ...sorted.filter((m) => m.symbol !== 'CUIT')];
   }, [spotMarkets, query, sort]);
 
   const totals = useMemo(
@@ -201,7 +202,7 @@ export function MarketsPage() {
                         <td>
                           <span className="asset-cell">
                             <CoinIcon coin={m.symbol} size={22} />
-                            <strong>{m.symbol}-USDC</strong>
+                            <strong>{m.display ?? m.symbol}-USDC</strong>
                             {m.venue === 'avnu' && <span className="lev-chip">AVNU</span>}
                           </span>
                         </td>

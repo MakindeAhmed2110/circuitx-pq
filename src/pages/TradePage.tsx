@@ -5,6 +5,7 @@ import { useAssetCtx } from '../hooks/useMarketData';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { formatPrice } from '../lib/format';
 import { coinSymbol, DEFAULT_MARKET, marketToCoin, marketToSpot } from '../lib/hyperliquid';
+import { avnuPricePrecision, avnuSpotDisplay } from '../lib/avnuSpot';
 import { MarketHeader } from '../components/trade/MarketHeader';
 import { PriceChart } from '../components/trade/PriceChart';
 import { OrderBookPanel } from '../components/trade/OrderBookPanel';
@@ -31,7 +32,7 @@ export function TradePage() {
   const bookBeside = useMediaQuery(BOOK_BESIDE_CHART);
   const mid = spot?.midPx ?? market?.midPx ?? ctx?.midPx ?? 0;
 
-  const label = spot ? `${spot.symbol}-USDC` : `${coinSymbol(chartCoin)}-USD`;
+  const label = spot ? `${spot.display ?? avnuSpotDisplay(spot.symbol)}-USDC` : `${coinSymbol(chartCoin)}-USD`;
 
   useEffect(() => {
     document.title = mid ? `${formatPrice(mid)} · ${label} · CircuitX` : `${label} · CircuitX`;
@@ -58,11 +59,15 @@ export function TradePage() {
               coin={chartCoin}
               szDecimals={avnu ? 4 : (spot?.szDecimals ?? market?.szDecimals ?? 2)}
               feed={avnu ? 'cmc' : 'hyperliquid'}
+              spotSymbol={avnu ? spot?.symbol : undefined}
+              spotLabel={avnu && spot ? (spot.display ?? avnuSpotDisplay(spot.symbol)) : undefined}
+              pricePrecision={avnu ? avnuPricePrecision(mid) : undefined}
             />
           </div>
           <div className="slot-book">
             {avnu ? (
               <StrkSpotBookPanel
+                symbol={spot!.symbol}
                 refPrice={mid}
                 onPickPrice={(px) => setPicked({ px })}
                 collapsed={bookBeside && bookCollapsed}
@@ -89,7 +94,7 @@ export function TradePage() {
       <aside className="terminal-rail">
         <div className="slot-form">
           {avnu && spot ? (
-            <StarknetSpotOrderForm market={spot} />
+            <StarknetSpotOrderForm key={spot.symbol} market={spot} />
           ) : spot ? (
             <SpotOrderForm market={spot} pickedPrice={picked} />
           ) : (

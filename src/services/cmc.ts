@@ -9,9 +9,16 @@ const LOOKBACK_MS: Record<CandleInterval, number> = {
   '1d': 365 * 86_400_000,
 };
 
-export async function fetchCmcCandles(interval: CandleInterval): Promise<{ source: string; candles: Candle[] }> {
+export async function fetchCmcCandles(
+  interval: CandleInterval,
+  opts: { id?: number; symbol?: string } = {},
+): Promise<{ source: string; candles: Candle[] }> {
   const count = Math.min(400, Math.ceil(LOOKBACK_MS[interval] / intervalMs(interval)) + 5);
-  const response = await fetch(`/api/cmc/ohlcv?interval=${interval}&count=${count}&id=22691`);
+  const params = new URLSearchParams({ interval, count: String(count) });
+  if (opts.id) params.set('id', String(opts.id));
+  else if (opts.symbol) params.set('symbol', opts.symbol);
+  else params.set('id', '22691');
+  const response = await fetch(`/api/cmc/ohlcv?${params}`);
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `CMC ${response.status}`);

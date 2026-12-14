@@ -115,7 +115,9 @@ function MarketRow({
       <span className="ms-market">
         <Star on={favourite} onToggle={onToggleFavourite} label={market.symbol} />
         <CoinIcon coin={spot ? market.symbol : market.coin} size={19} />
-        <span className="ms-name">{spot ? `${market.symbol}-USDC` : `${market.symbol}-PERP`}</span>
+        <span className="ms-name">
+          {spot ? `${('display' in market && market.display) || market.symbol}-USDC` : `${market.symbol}-PERP`}
+        </span>
         {spot && 'venue' in market && market.venue === 'avnu' && <span className="ms-lev">AVNU</span>}
         {!spot && 'maxLeverage' in market && <span className="ms-lev">{market.maxLeverage}x</span>}
       </span>
@@ -144,11 +146,15 @@ export function MarketSelector({ current, product = 'perp', onClose }: { current
     const dir = sort.desc ? -1 : 1;
     const by = <T extends { symbol: string; midPx: number; change24h: number; dayNtlVlm: number }>(list: T[]) =>
       [...list]
-        .filter((m) => !q || m.symbol.toLowerCase().includes(q))
+        .filter((m) => !q || m.symbol.toLowerCase().includes(q) || ('display' in m && String(m.display ?? '').toLowerCase().includes(q)))
         .sort((a, b) => (sort.key === 'symbol' ? a.symbol.localeCompare(b.symbol) * dir : (a[sort.key] - b[sort.key]) * dir));
     const list: (Market | SpotMarket)[] =
       product === 'spot'
-        ? by(spotMarkets.filter((m) => tab !== 'favourites' || favourites.has(m.coin)))
+        ? (() => {
+            const sorted = by(spotMarkets.filter((m) => tab !== 'favourites' || favourites.has(m.coin)));
+            const pinned = sorted.filter((m) => m.symbol === 'CUIT');
+            return [...pinned, ...sorted.filter((m) => m.symbol !== 'CUIT')];
+          })()
         : by(
             markets.filter((m) => {
               if (tab === 'favourites' && !favourites.has(m.coin)) return false;

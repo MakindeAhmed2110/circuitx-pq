@@ -6,6 +6,7 @@ import { Tabs } from '../Tabs';
 import { type BookLevel, type OrderBook, type Trade } from '../../hooks/useMarketData';
 import { useAvnuOrderBook, useAvnuTrades } from '../../hooks/useAvnuMarketData';
 import { formatPrice, formatSize } from '../../lib/format';
+import { avnuSpotDisplay } from '../../lib/avnuSpot';
 
 type View = 'book' | 'trades';
 type Unit = 'coin' | 'usd';
@@ -74,10 +75,12 @@ function Spread({ mid, spread, spreadPct }: { mid: number | null; spread: number
 function BookView({
   book,
   refPrice,
+  unitLabel,
   onPick,
 }: {
   book: OrderBook | null;
   refPrice: number;
+  unitLabel: string;
   onPick: (px: number) => void;
 }) {
   const [sigFigs, setSigFigs] = useState<(typeof SIG_FIGS)[number]>(5);
@@ -127,7 +130,7 @@ function BookView({
           </AnimatePresence>
         </div>
         <button className="dropdown-trigger" onClick={() => setUnit((u) => (u === 'coin' ? 'usd' : 'coin'))}>
-          <span className="t-b1">{unit === 'coin' ? 'STRK' : 'USD'}</span>
+          <span className="t-b1">{unit === 'coin' ? unitLabel : 'USD'}</span>
           <img src={caretDown} alt="" className="caret" />
         </button>
       </div>
@@ -140,7 +143,7 @@ function BookView({
 
       {!book ? (
         <div className="book-empty">
-          <span className="t-b2 muted pulse">Loading AVNU depth…</span>
+          <span className="t-b2 muted pulse">Loading depth…</span>
         </div>
       ) : (
         <>
@@ -182,7 +185,7 @@ function TradesView({ trades }: { trades: Trade[] }) {
   return (
     <div className="book-body">
       <div className="trades-meta">
-        <span className="t-b3 muted">AVNU buys / sells</span>
+        <span className="t-b3 muted">Recent buys / sells</span>
         <span className="live">
           <span className="live-dot">
             <span className={trades.length ? 'live-ping' : ''} />
@@ -216,12 +219,14 @@ function TradesView({ trades }: { trades: Trade[] }) {
 }
 
 export function StrkSpotBookPanel({
+  symbol,
   refPrice,
   onPickPrice,
   collapsed,
   collapsible,
   onToggle,
 }: {
+  symbol: string;
   refPrice: number;
   onPickPrice: (px: number) => void;
   collapsed: boolean;
@@ -229,8 +234,9 @@ export function StrkSpotBookPanel({
   onToggle: () => void;
 }) {
   const [view, setView] = useState<View>('book');
-  const book = useAvnuOrderBook();
-  const trades = useAvnuTrades();
+  const book = useAvnuOrderBook(symbol);
+  const trades = useAvnuTrades(symbol);
+  const unitLabel = avnuSpotDisplay(symbol);
 
   return (
     <section className={`book-panel ${collapsible ? 'beside' : ''} ${collapsed ? 'collapsed' : ''}`}>
@@ -246,7 +252,7 @@ export function StrkSpotBookPanel({
           onChange={setView}
         />
         {view === 'book' ? (
-          <BookView book={book} refPrice={refPrice} onPick={onPickPrice} />
+          <BookView book={book} refPrice={refPrice} unitLabel={unitLabel} onPick={onPickPrice} />
         ) : (
           <TradesView trades={trades} />
         )}

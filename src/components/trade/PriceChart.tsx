@@ -94,20 +94,26 @@ export function PriceChart({
   coin,
   szDecimals,
   feed = 'hyperliquid',
+  spotSymbol,
+  pricePrecision,
+  spotLabel,
 }: {
   coin: string;
   szDecimals: number;
-  /** STRK spot uses CoinMarketCap (AVNU impulse fallback). */
+  /** Starknet spot uses CoinMarketCap (AVNU impulse fallback). */
   feed?: 'hyperliquid' | 'cmc';
+  spotSymbol?: string;
+  pricePrecision?: number;
+  spotLabel?: string;
 }) {
   const [interval, setTimeframe] = useState<CandleInterval>('15m');
   const [kind, setKind] = useState<ChartKind>('candles');
   const [hovered, setHovered] = useState<Candle | null>(null);
   const hl = useCandles(feed === 'hyperliquid' ? coin : '', interval);
-  const cmc = useStrkCandles(interval, feed === 'cmc');
+  const cmc = useStrkCandles(interval, feed === 'cmc', spotSymbol ?? 'STRK');
   const history = feed === 'cmc' ? cmc.history : hl.history;
   const latest = feed === 'cmc' ? cmc.latest : hl.latest;
-  const feedLabel = feed === 'cmc' ? (cmc.source === 'avnu' ? 'AVNU' : 'CMC') : 'HL';
+  const feedLabel = feed === 'cmc' ? (cmc.source === 'avnu' ? 'AVNU' : cmc.source === 'history' ? 'STARKNET' : 'CMC') : 'HL';
   const container = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const candles = useRef<ISeriesApi<'Candlestick'> | null>(null);
@@ -183,11 +189,11 @@ export function PriceChart({
   }, [kind]);
 
   useEffect(() => {
-    const precision = Math.min(6, Math.max(0, MAX_PRICE_DECIMALS - szDecimals));
+    const precision = pricePrecision ?? Math.min(6, Math.max(0, MAX_PRICE_DECIMALS - szDecimals));
     const priceFormat = { type: 'price' as const, precision, minMove: 10 ** -precision };
     candles.current?.applyOptions({ priceFormat });
     line.current?.applyOptions({ priceFormat });
-  }, [szDecimals]);
+  }, [szDecimals, pricePrecision]);
 
   useEffect(() => {
     if (!history) return;
@@ -220,11 +226,11 @@ export function PriceChart({
 
   return (
     <div className="chart-panel">
-      <ChartTag parts={[`${coinSymbol(coin)}-USD`, interval, feed === 'cmc' ? 'STARKNET' : feedLabel]} />
+      <ChartTag parts={[`${spotLabel ?? coinSymbol(coin)}-USD`, interval, feed === 'cmc' ? 'STARKNET' : feedLabel]} />
       {feed === 'cmc' && (
         <p className="chart-venue-note t-b3 muted">
-          Starknet spot. STRK buys and sells route through AVNU. Chart candles from{' '}
-          {cmc.source === 'avnu' ? 'AVNU' : 'CoinMarketCap'}.
+          Starknet spot. {spotLabel ?? 'STRK'} buys and sells route through AVNU. Chart candles from{' '}
+          {cmc.source === 'avnu' ? 'AVNU' : cmc.source === 'history' ? 'pair history' : 'CoinMarketCap'}.
         </p>
       )}
       <div className="chart-box">

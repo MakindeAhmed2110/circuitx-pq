@@ -4,6 +4,8 @@ import caretDown from '../../assets/icons/caret-down.svg';
 import type { Market, SpotMarket } from '../../markets/context';
 import type { AssetCtx } from '../../hooks/useMarketData';
 import { fetchAvnuTokenStats } from '../../services/avnuMarket';
+import { fetchDexMarketStats, fetchHistoryMarketStats } from '../../services/spotBackup';
+import { avnuSpotDisplay } from '../../lib/avnuSpot';
 import { formatCompactUsd, formatCountdown, formatPercent, formatPrice } from '../../lib/format';
 import { CoinIcon } from '../CoinIcon';
 import { Flash } from '../Flash';
@@ -60,7 +62,7 @@ export function MarketHeader({
   const ref = useRef<HTMLDivElement>(null);
   const countdown = useFundingCountdown();
   const coin = spot?.symbol ?? market?.coin ?? '-';
-  const symbol = spot?.symbol ?? market?.symbol ?? coin;
+  const symbol = spot?.display ?? (spot ? avnuSpotDisplay(spot.symbol) : market?.symbol) ?? coin;
 
   useEffect(() => {
     if (!picking) return;
@@ -82,22 +84,42 @@ export function MarketHeader({
   const [avnuPx, setAvnuPx] = useState<number | null>(null);
 
   useEffect(() => {
-    if (spot?.venue !== 'avnu') return;
+    if (spot?.venue !== 'avnu') {
+      setAvnuVol(null);
+      setAvnuChangePct(null);
+      setAvnuChangeAbs(null);
+      setAvnuPx(null);
+      return;
+    }
     let cancelled = false;
+    setAvnuVol(null);
+    setAvnuChangePct(null);
+    setAvnuChangeAbs(null);
+    setAvnuPx(null);
+    const apply = (px: number, pct: number | null, volume: number) => {
+      const abs = pct != null && Number.isFinite(pct) && px > 0 ? px - px / (1 + pct / 100) : null;
+      setAvnuPx(px);
+      setAvnuVol(volume);
+      setAvnuChangePct(pct);
+      setAvnuChangeAbs(abs);
+    };
     const load = () =>
-      fetchAvnuTokenStats()
+      fetchAvnuTokenStats(spot.symbol)
         .then((stats) => {
           if (cancelled) return;
           const px = stats.starknet.usd;
-          const pct = stats.starknet.usdPriceChangePercentage24h;
+          if (!(px > 0)) throw new Error('AVNU stats empty');
           // Impulse `usdPriceChange24h` is the prior mark, not Δ — derive absolute change from %.
-          const abs =
-            pct != null && Number.isFinite(pct) && px > 0 ? px - px / (1 + pct / 100) : null;
-          setAvnuPx(px);
-          setAvnuVol(stats.starknet.usdTradingVolume24h);
-          setAvnuChangePct(pct);
-          setAvnuChangeAbs(abs);
+          apply(px, stats.starknet.usdPriceChangePercentage24h, stats.starknet.usdTradingVolume24h);
         })
+        .catch(() =>
+          fetchDexMarketStats(spot.symbol)
+            .then((stats) => stats ?? fetchHistoryMarketStats(spot.symbol))
+            .then((stats) => {
+              if (cancelled || !stats) return;
+              apply(stats.px, stats.change24h, stats.volume);
+            }),
+        )
         .catch(() => undefined);
     void load();
     const timer = window.setInterval(load, 30_000);
@@ -105,7 +127,7 @@ export function MarketHeader({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [spot?.venue]);
+  }, [spot?.venue, spot?.symbol]);
 
   const mark = avnuPx ?? spot?.midPx ?? ctx?.markPx ?? market?.markPx ?? 0;
   const prev = spot?.prevDayPx ?? ctx?.prevDayPx ?? market?.prevDayPx ?? 0;
@@ -144,7 +166,7 @@ export function MarketHeader({
           aria-expanded={picking}
           onClick={() => setPicking((v) => !v)}
         >
-          <CoinIcon coin={coin} size={48} />
+          <CoinIcon coin={spot?.symbol ?? coin} size={48} />
           <span className="asset-titles">
             <span className="asset-title">
               <span className="t-h2">{spot ? `${symbol}-USDC` : `${symbol}-USD`}</span>

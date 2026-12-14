@@ -214,13 +214,46 @@ export async function handleCmcLogo(request: Request): Promise<Response> {
   }
 }
 
+/** GET → CoinMarketCap spot price used when a Starknet book is still loading. */
+export async function handleCmcQuote(request: Request): Promise<Response> {
+  try {
+    if (request.method !== 'GET') return json({ error: 'Method not allowed' }, 405);
+    const url = new URL(request.url);
+    let id = url.searchParams.get('id') ?? '';
+    const symbol = url.searchParams.get('symbol')?.trim().toUpperCase() ?? '';
+    if (!id && symbol) {
+      await ensureLogoMap();
+      const found = logoIds.get(symbol) ?? logoIds.get(symbol.replace(/^STRK/, 'STRK'));
+      if (found) id = String(found);
+    }
+    if (!id) return json({ price: 0, volume: 0 });
+
+    const response = await fetch(`${CMC_DATA}/cryptocurrency/detail/lite?id=${encodeURIComponent(id)}`, {
+      headers: { Accept: 'application/json', 'User-Agent': 'Mozilla/5.0 CircuitX' },
+    });
+    if (!response.ok) return json({ error: `CMC quote ${response.status}` }, 502);
+    const body = (await response.json()) as {
+      data?: { statistics?: { price?: number }; volume?: number };
+    };
+    return json({
+      id: Number(id),
+      price: Number(body.data?.statistics?.price) || 0,
+      volume: Number(body.data?.volume) || 0,
+    });
+  } catch (error) {
+    console.error(error);
+    return json({ error: 'CMC quote failed' }, 502);
+  }
+}
+
 /** GET/POST → CoinMarketCap OHLCV for STRK. */
 export async function handleCmcOhlcv(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
     let interval = url.searchParams.get('interval') ?? '15m';
     let count = Number(url.searchParams.get('count') ?? 200);
-    let id = url.searchParams.get('id') ?? String(CMC_STRK_ID);
+    let id = url.searchParams.get('id') ?? '';
+    const symbol = url.searchParams.get('symbol')?.trim().toUpperCase() ?? '';
 
     if (request.method === 'POST') {
       const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -230,6 +263,14 @@ export async function handleCmcOhlcv(request: Request): Promise<Response> {
     } else if (request.method !== 'GET') {
       return json({ error: 'Method not allowed' }, 405);
     }
+
+    if (!id && symbol) {
+      await ensureLogoMap();
+      const found = logoIds.get(symbol);
+      if (!found) return json({ source: 'coinmarketcap', interval, candles: [] });
+      id = String(found);
+    }
+    if (!id) id = String(CMC_STRK_ID);
 
     let candles: Candle[] = [];
     let source = 'coinmarketcap';

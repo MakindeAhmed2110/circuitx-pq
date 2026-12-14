@@ -15,6 +15,7 @@ const API_ROUTES: Record<string, [module: string, handler: string]> = {
   '/api/bridge/withdraw': ['/server/layerswap.ts', 'handleBridgeWithdraw'],
   '/api/bridge/status': ['/server/layerswap.ts', 'handleBridgeStatus'],
   '/api/cmc/ohlcv': ['/server/cmc.ts', 'handleCmcOhlcv'],
+  '/api/cmc/quote': ['/server/cmc.ts', 'handleCmcQuote'],
   '/api/cmc/logo': ['/server/cmc.ts', 'handleCmcLogo'],
   '/api/users/sync': ['/server/userSync.ts', 'handleUserSync'],
   '/api/referrals/resolve': ['/server/referrals.ts', 'handleReferralResolve'],

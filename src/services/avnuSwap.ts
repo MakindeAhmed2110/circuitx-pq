@@ -1,10 +1,12 @@
 import { Amount, mainnetTokens, type Call, type Token, type WalletInterface } from 'starkzap';
 import { prepareAccount, type GasPlan } from '../lib/starknetFees';
+import { avnuSpotAsset } from '../lib/avnuSpot';
 
 const AVNU_SWAP = 'https://starknet.api.avnu.fi/swap/v3';
 const SLIPPAGE = 0.01; // 1%
 
 export type AvnuSellSymbol = 'USDC' | 'USDT' | 'WBTC' | 'STRK';
+export type AvnuSwapSymbol = AvnuSellSymbol | 'EKUBO' | 'STRKBTC' | 'LAUNCHY' | 'CUIT' | 'DREAMS';
 
 export const AVNU_SELL_TOKENS: Record<AvnuSellSymbol, Token> = {
   USDC: mainnetTokens.USDC,
@@ -12,6 +14,13 @@ export const AVNU_SELL_TOKENS: Record<AvnuSellSymbol, Token> = {
   WBTC: mainnetTokens.WBTC,
   STRK: mainnetTokens.STRK,
 };
+
+export function avnuSwapToken(symbol: string): Token {
+  if (symbol in AVNU_SELL_TOKENS) return AVNU_SELL_TOKENS[symbol as AvnuSellSymbol];
+  const asset = avnuSpotAsset(symbol);
+  if (!asset) throw new Error(`Unknown swap token ${symbol}`);
+  return asset.token;
+}
 
 export interface AvnuQuote {
   quoteId: string;
@@ -48,15 +57,15 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-/** Best AVNU quote for selling `sellSymbol` into STRK (or the reverse when buying the sell token). */
+/** Best AVNU quote for a Starknet spot swap. */
 export async function getAvnuQuote(params: {
-  sell: AvnuSellSymbol;
-  buy: AvnuSellSymbol;
+  sell: string;
+  buy: string;
   sellAmount: string;
   takerAddress: string;
 }): Promise<AvnuQuote & { sellOut: number; buyOut: number }> {
-  const sellToken = AVNU_SELL_TOKENS[params.sell];
-  const buyToken = AVNU_SELL_TOKENS[params.buy];
+  const sellToken = avnuSwapToken(params.sell);
+  const buyToken = avnuSwapToken(params.buy);
   if (!(Number(params.sellAmount) > 0)) throw new Error('Enter an amount');
 
   const query = new URLSearchParams({
@@ -65,6 +74,7 @@ export async function getAvnuQuote(params: {
     sellAmount: toHexAmount(params.sellAmount, sellToken),
     takerAddress: params.takerAddress,
     size: '1',
+    integratorName: 'CircuitX',
   });
   const response = await fetch(`${AVNU_SWAP}/quotes?${query}`);
   if (!response.ok) throw new Error(await readError(response));

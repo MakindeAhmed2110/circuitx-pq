@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { mainnetTokens, type Token, type WalletInterface } from 'starkzap';
 import { useMarkets } from '../markets/context';
 import { num } from '../lib/format';
+import { AVNU_SPOT_ASSETS, type AvnuSpotSymbol } from '../lib/avnuSpot';
 
-export type WalletSymbol = 'USDC' | 'WBTC' | 'STRK' | 'USDT';
+export type WalletSymbol = 'USDC' | 'WBTC' | 'STRK' | 'USDT' | Exclude<AvnuSpotSymbol, 'STRK'>;
 
 export interface WalletToken {
   symbol: WalletSymbol;
@@ -20,16 +21,34 @@ export const WALLET_TOKENS: WalletToken[] = [
   { symbol: 'WBTC', name: 'Wrapped BTC', token: mainnetTokens.WBTC, priceCoin: 'BTC', icon: 'BTC', displayDecimals: 6 },
   { symbol: 'STRK', name: 'Starknet', token: mainnetTokens.STRK, priceCoin: 'STRK', icon: 'STRK', displayDecimals: 2 },
   { symbol: 'USDT', name: 'Tether USD', token: mainnetTokens.USDT, priceCoin: null, icon: 'USDT', displayDecimals: 2 },
+  ...AVNU_SPOT_ASSETS.filter((asset) => asset.symbol !== 'STRK').map((asset) => ({
+    symbol: asset.symbol as WalletSymbol,
+    name: asset.name,
+    token: asset.token,
+    priceCoin: asset.symbol,
+    icon: asset.symbol,
+    displayDecimals: asset.displayDecimals,
+  })),
 ];
 
 const REFRESH_MS = 15_000;
 
 export type Balances = Record<WalletSymbol, number | null>;
 
-const EMPTY: Balances = { USDC: null, WBTC: null, STRK: null, USDT: null };
+const EMPTY: Balances = {
+  USDC: null,
+  WBTC: null,
+  STRK: null,
+  USDT: null,
+  EKUBO: null,
+  STRKBTC: null,
+  LAUNCHY: null,
+  CUIT: null,
+  DREAMS: null,
+};
 
 export function useStarknetBalances(wallet: WalletInterface | null) {
-  const { byCoin } = useMarkets();
+  const { byCoin, spotMarkets } = useMarkets();
   const [balances, setBalances] = useState<Balances>(EMPTY);
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
@@ -61,8 +80,13 @@ export function useStarknetBalances(wallet: WalletInterface | null) {
   }, [wallet, tick]);
 
   const priceOf = useCallback(
-    (t: WalletToken) => (t.priceCoin ? (byCoin.get(t.priceCoin)?.midPx ?? 0) : 1),
-    [byCoin],
+    (t: WalletToken) => {
+      if (!t.priceCoin) return 1;
+      const spot = spotMarkets.find((m) => m.venue === 'avnu' && m.symbol === t.priceCoin);
+      if (spot?.midPx) return spot.midPx;
+      return byCoin.get(t.priceCoin)?.midPx ?? 0;
+    },
+    [byCoin, spotMarkets],
   );
 
   const totalUsd = WALLET_TOKENS.reduce((sum, t) => sum + (balances[t.symbol] ?? 0) * priceOf(t), 0);
