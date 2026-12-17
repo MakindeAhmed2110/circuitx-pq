@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO, SUPPORT_X_HANDLE, SUPPORT_X_URL } from '../lib/support';
 
 const SECTIONS = [
   { id: 'overview', label: 'Overview' },
@@ -9,6 +10,7 @@ const SECTIONS = [
   { id: 'markets', label: 'Markets' },
   { id: 'withdraw', label: 'Withdraw' },
   { id: 'roadmap', label: 'Post-quantum' },
+  { id: 'support', label: 'Support' },
 ] as const;
 
 export function DocsPage() {
@@ -173,6 +175,17 @@ export function DocsPage() {
             <p>
               Until then, CircuitX remains available on current rails. Network details and testnet access will be
               announced when the testnet is public.
+            </p>
+          </section>
+
+          <section id="support" className="docs-section glass-card">
+            <h2>Support</h2>
+            <p>
+              Reach out by email at <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>, or send a direct message on X to{' '}
+              <a href={SUPPORT_X_URL} target="_blank" rel="noreferrer">
+                @{SUPPORT_X_HANDLE}
+              </a>
+              .
             </p>
           </section>
         </div>

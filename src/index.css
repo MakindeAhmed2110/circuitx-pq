@@ -255,27 +255,59 @@ p {
   gap: 10px;
 }
 
+.btn-support,
+.footer-support {
+  color: var(--muted);
+  transition: color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.btn-support {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.btn-support:hover,
+.footer-support:hover {
+  color: var(--text);
+}
+
+.btn-support:hover {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(19, 221, 197, 0.35);
+}
+
 .footer {
   flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  height: 32px;
-  padding: 0 25px;
+  gap: 12px;
+  min-height: 32px;
+  padding: 6px 25px;
   background: #121315;
 }
 
 .footer-links {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 16px;
 }
 
-.footer-links a {
+.footer-links a,
+.footer-links button {
   transition: color 0.2s;
 }
 
-.footer-links a:hover {
+.footer-links a:hover,
+.footer-links button:hover {
   color: var(--text);
 }
 
@@ -3760,6 +3792,11 @@ p {
   }
 
   .footer {
+    padding: 6px 14px;
+  }
+
+  .footer-links a,
+  .footer-links .t-b2 {
     display: none;
   }
 }
@@ -4680,6 +4717,61 @@ p {
   margin: 4px 0 0;
   text-transform: none;
   letter-spacing: 0;
+}
+
+.modal.support-modal {
+  text-align: center;
+  background:
+    linear-gradient(165deg, rgba(22, 28, 36, 0.55), rgba(8, 10, 14, 0.42)),
+    rgba(10, 12, 16, 0.55);
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 40px 90px rgba(0, 0, 0, 0.55),
+    0 0 60px rgba(19, 221, 197, 0.08);
+}
+
+.modal.support-modal .modal-sub {
+  margin-top: 8px;
+}
+
+.support-channels {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.support-channel {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 14px 12px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.support-channel .address-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.support-channel-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.support-channel-value a:hover {
+  color: var(--aqua);
 }
 
 .invite-accepted {

@@ -1,9 +1,12 @@
+import { useCallback, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { motion } from 'motion/react';
 import { BottomNav } from '../components/BottomNav';
 import { ConnectButton } from '../components/ConnectButton';
+import { SupportModal } from '../components/SupportModal';
 import { Toaster } from '../components/Toaster';
 import { useMarkets } from '../markets/context';
+
 const NAV = [
   { to: '/trade', label: 'Perps' },
   { to: '/trade/STRK-USDC', label: 'Spot' },
@@ -13,7 +16,15 @@ const NAV = [
   { to: '/docs', label: 'Docs' },
 ];
 
-function Footer() {
+function SupportButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="btn-support" onClick={onClick}>
+      Support
+    </button>
+  );
+}
+
+function Footer({ onSupport }: { onSupport: () => void }) {
   const { error, loading } = useMarkets();
   const online = !error && !loading;
   return (
@@ -35,6 +46,9 @@ function Footer() {
         <Link to="/docs" className="t-b3 muted">
           Docs
         </Link>
+        <button type="button" className="t-b3 muted footer-support" onClick={onSupport}>
+          Support
+        </button>
         <span className="t-b2 muted">Powered by CircuitX v1.0</span>
       </span>
     </footer>
@@ -45,6 +59,9 @@ export function RootLayout() {
   const { pathname } = useLocation();
   const section = pathname.split('/')[1] ?? '';
   const spot = /-USDC$/i.test(pathname);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const openSupport = useCallback(() => setSupportOpen(true), []);
+  const closeSupport = useCallback(() => setSupportOpen(false), []);
 
   return (
     <div className="layout">
@@ -90,6 +107,7 @@ export function RootLayout() {
           </nav>
         </div>
         <div className="topnav-end">
+          <SupportButton onClick={openSupport} />
           <ConnectButton />
         </div>
       </header>
@@ -102,8 +120,9 @@ export function RootLayout() {
       >
         <Outlet />
       </motion.main>
-      <Footer />
+      <Footer onSupport={openSupport} />
       <BottomNav />
+      <SupportModal open={supportOpen} onClose={closeSupport} />
       <Toaster />
     </div>
   );
