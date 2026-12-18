@@ -1,4 +1,4 @@
-import { mainnetTokens, type FeeMode, type WalletInterface } from 'starkzap';
+import { fromAddress, mainnetTokens, type FeeMode, type WalletInterface } from 'starkzap';
 
 /** STRK kept back for gas when the account pays its own fees. */
 export const STRK_GAS_RESERVE = 1;
@@ -12,11 +12,19 @@ export interface GasPlan {
   feeMode: FeeMode;
 }
 
+/** Canonical felt hex so AVNU paymaster token checks match their supported list. */
+function paymasterToken(address: string) {
+  return fromAddress(`0x${BigInt(address).toString(16)}`);
+}
+
 /** Pays gas in STRK when the account has enough, otherwise in USDC through the AVNU paymaster. */
 export function gasPlan(balances: { STRK: number | null; USDC: number | null }): GasPlan | null {
   if ((balances.STRK ?? 0) >= STRK_GAS_RESERVE) return { token: 'STRK', feeMode: 'user_pays' };
   if ((balances.USDC ?? 0) >= USDC_GAS_RESERVE) {
-    return { token: 'USDC', feeMode: { type: 'paymaster', gasToken: mainnetTokens.USDC.address } };
+    return {
+      token: 'USDC',
+      feeMode: { type: 'paymaster', gasToken: paymasterToken(mainnetTokens.USDC.address) },
+    };
   }
   return null;
 }

@@ -22,7 +22,12 @@ const DEPLOY_POLL_ATTEMPTS = 20;
 
 function errorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
-  return message.replace(/^Error:\s*/, '');
+  const cleaned = message.replace(/^Error:\s*/, '');
+  if (/TOKEN_NOT_SUPPORTED/i.test(cleaned)) {
+    return 'Gas token was rejected by the network paymaster. Add a little STRK for fees, then try Activate again.';
+  }
+  if (cleaned.length > 240) return `${cleaned.slice(0, 240)}…`;
+  return cleaned;
 }
 
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
@@ -624,7 +629,14 @@ function ActivateAccount({ wallet, balances }: { wallet: WalletInterface; balanc
       await refreshDeployed();
       toast('success', 'Account activated', 'Your Starknet account is live on mainnet.');
     } catch (error) {
-      toast('error', 'Activation failed', errorText(error));
+      const detail = errorText(error);
+      toast(
+        'error',
+        'Activation failed',
+        /STRK for fees/i.test(detail)
+          ? detail
+          : `${detail} If you only hold USDC, keep ~0.5 USDC for fees or add a little STRK.`,
+      );
     } finally {
       setBusy(false);
     }

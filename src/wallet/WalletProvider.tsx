@@ -35,14 +35,24 @@ const DEFAULT_RPC_URLS: Record<typeof STARKNET_NETWORK, string> = {
   mainnet: 'https://api.zan.top/public/starknet-mainnet',
   sepolia: 'https://starknet-sepolia.drpc.org',
 };
+const PAYMASTER_URLS: Record<typeof STARKNET_NETWORK, string> = {
+  // starknet.js defaults PaymasterRpc to Sepolia when nodeUrl is omitted — pin the matching network.
+  mainnet: 'https://starknet.paymaster.avnu.fi',
+  sepolia: 'https://sepolia.paymaster.avnu.fi',
+};
 const RPC_URL = import.meta.env.VITE_STARKNET_RPC_URL ?? DEFAULT_RPC_URLS[STARKNET_NETWORK];
+const PAYMASTER_URL = import.meta.env.VITE_STARKNET_PAYMASTER_URL ?? PAYMASTER_URLS[STARKNET_NETWORK];
 const CONNECTED_KEY = 'circuitx.connected';
 const SN_SESSION_KEY = 'circuitx.sn.session';
 const SN_LOGIN_KEY = 'circuitx.sn.login';
 const SOL_SESSION_KEY = 'circuitx.sol.session';
 const SOL_LOGIN_KEY = 'circuitx.sol.login';
 
-export const sdk = new StarkZap({ network: STARKNET_NETWORK, rpcUrl: RPC_URL });
+export const sdk = new StarkZap({
+  network: STARKNET_NETWORK,
+  rpcUrl: RPC_URL,
+  paymaster: { nodeUrl: PAYMASTER_URL },
+});
 
 function detectLoginMethod(evmAddress: string | null, solanaAddress: string | null): LoginMethod {
   if (solanaAddress) return 'solana';
