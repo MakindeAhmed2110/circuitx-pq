@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PrivyProvider, usePrivy, useUpdateWallet, type WalletWithMetadata } from '@privy-io/react-auth';
+import { GetStarknetProvider, useStarknetProvider } from '@starknet-io/get-starknet-ui';
 import { accountPresets, OnboardStrategy, StarkZap, type WalletInterface } from 'starkzap';
 import {
   WalletContext,
@@ -111,6 +112,9 @@ function readSolSession(): { token: string; loginAddress: string } | null {
 
 function StarknetWalletBridge({ children }: { children: ReactNode }) {
   const { ready, authenticated, user, logout, getAccessToken } = usePrivy();
+  const { injectedWallets } = useStarknetProvider();
+  const injectedWalletsRef = useRef(injectedWallets);
+  injectedWalletsRef.current = injectedWallets;
   const { updateWallet } = useUpdateWallet();
   const updateWalletRef = useRef(updateWallet);
   updateWalletRef.current = updateWallet;
@@ -244,10 +248,10 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           }
 
           setStage('starknet');
-          const reconnected = await reconnectStarknetWallet();
+          const reconnected = await reconnectStarknetWallet(injectedWalletsRef.current);
           if (cancelled) return;
           if (!reconnected) {
-            throw new Error('Reconnect your Starknet wallet (OKX / Ready / Braavos / Argent) to continue');
+            throw new Error('Reconnect your Starknet wallet (Bramble / OKX / Ready / Braavos / Argent) to continue');
           }
           if (BigInt(String(reconnected.address)) !== BigInt(snSession!.loginAddress)) {
             throw new Error('Connected wallet does not match the login address — connect the same account');
@@ -458,7 +462,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         embeddedWallets: { ethereum: { createOnLogin: 'off' }, solana: { createOnLogin: 'off' } },
       }}
     >
-      <StarknetWalletBridge>{children}</StarknetWalletBridge>
+      <GetStarknetProvider>
+        <StarknetWalletBridge>{children}</StarknetWalletBridge>
+      </GetStarknetProvider>
     </PrivyProvider>
   );
 }

@@ -2,15 +2,34 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLogin, useLoginWithEmail, usePrivy } from '@privy-io/react-auth';
+import { useStarknetProvider } from '@starknet-io/get-starknet-ui';
 import { useWallet, type SetupStage } from '../wallet/context';
 import { loginWithStarknetWallet } from '../lib/starknetLogin';
+import type { SelectedStarknetWallet } from '../lib/externalStarknetWallet';
 import { loginWithSolanaWallet } from '../lib/solanaLogin';
 import { shorten } from '../lib/format';
 import starknetLogo from '../assets/icons/starknet.png';
 import evmLogo from '../assets/icons/evm.png';
 import solanaLogo from '../assets/icons/solana.png';
 
-type View = 'choose' | 'code' | 'setup';
+type View = 'choose' | 'starknet' | 'code' | 'setup';
+
+function installUrl(downloads?: Record<string, string>): string | null {
+  if (!downloads) return null;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const order = /Firefox/i.test(ua)
+    ? ['firefox', 'chrome', 'edge', 'safari']
+    : /Edg/i.test(ua)
+      ? ['edge', 'chrome', 'firefox', 'safari']
+      : /Safari/i.test(ua) && !/Chrome/i.test(ua)
+        ? ['safari', 'chrome', 'firefox', 'edge']
+        : ['chrome', 'firefox', 'edge', 'safari'];
+  for (const key of order) {
+    const url = downloads[key];
+    if (url && /^https:\/\//i.test(url)) return url;
+  }
+  return Object.values(downloads).find((url) => /^https:\/\//i.test(url)) ?? null;
+}
 
 const STEPS: { stage: SetupStage; label: string }[] = [
   { stage: 'accounts', label: 'Creating your accounts' },
@@ -88,19 +107,19 @@ export function ConnectModal({
   } = useWallet();
   const { sendCode, loginWithCode } = useLoginWithEmail();
   const { login: openWalletLogin } = useLogin();
+  const { wallets: starknetWallets } = useStarknetProvider();
   const [view, setView] = useState<View>('choose');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [emailBusy, setEmailBusy] = useState(false);
-  /** True while get-starknet's picker is open — hide our modal so it isn't covered. */
-  const [starknetPicking, setStarknetPicking] = useState(false);
+  const [connectingWallet, setConnectingWallet] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const codeInput = useRef<HTMLInputElement>(null);
   const wasAuthenticated = useRef(authenticated);
 
   useEffect(() => {
     if (!open) {
-      setStarknetPicking(false);
+      setConnectingWallet(null);
       setEmailBusy(false);
       return;
     }
@@ -109,7 +128,6 @@ export function ConnectModal({
       setView('setup');
       return;
     }
-    if (starknetPicking) return;
     setView('choose');
     // A leftover Privy session must not skip the login choice; drop it so the user signs in again.
     if (authenticated) void logout();
@@ -183,15 +201,11 @@ export function ConnectModal({
     }
   };
 
-  const submitStarknet = async () => {
+  const connectStarknetWallet = async (selected: SelectedStarknetWallet, name: string) => {
     setError(null);
-    // Drop our backdrop first — get-starknet's picker sits under z-index 90 otherwise.
-    setStarknetPicking(true);
+    setConnectingWallet(name);
     try {
-      await new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      });
-      const result = await loginWithStarknetWallet();
+      const result = await loginWithStarknetWallet(selected);
       setView('setup');
       beginStarknetSession({
         sessionToken: result.sessionToken,
@@ -204,9 +218,8 @@ export function ConnectModal({
       if (!/user rejected|cancelled|canceled|refused|USER_REFUSED|no starknet wallet selected/i.test(message)) {
         setError(message);
       }
-      setView('choose');
     } finally {
-      setStarknetPicking(false);
+      setConnectingWallet(null);
     }
   };
 
@@ -232,12 +245,21 @@ export function ConnectModal({
     }
   };
 
-  const title = view === 'setup' ? 'Setting up' : view === 'code' ? 'Check your email' : 'Connect to CircuitX';
-  const showModal = open && !starknetPicking;
+  const title =
+    view === 'setup'
+      ? 'Setting up'
+      : view === 'code'
+        ? 'Check your email'
+        : view === 'starknet'
+          ? 'Connect Starknet wallet'
+          : 'Connect to CircuitX';
+
+  const installedStarknet = starknetWallets.filter((w) => w.state === 'available');
+  const otherStarknet = starknetWallets.filter((w) => w.state === 'unavailable');
 
   return createPortal(
     <AnimatePresence>
-      {showModal && (
+      {open && (
         <motion.div
           className="modal-backdrop"
           initial={{ opacity: 0 }}
@@ -289,13 +311,20 @@ export function ConnectModal({
                   <div className="connect-divider">
                     <span>or</span>
                   </div>
-                  <button className="connect-option" disabled={emailBusy} onClick={() => void submitStarknet()}>
+                  <button
+                    className="connect-option"
+                    disabled={emailBusy}
+                    onClick={() => {
+                      setError(null);
+                      setView('starknet');
+                    }}
+                  >
                     <span className="connect-option-icon">
                       <img src={starknetLogo} alt="" width={32} height={32} />
                     </span>
                     <span className="connect-option-text">
                       <strong>Starknet wallet</strong>
-                      <span className="muted">OKX, Ready, Braavos, Argent</span>
+                      <span className="muted">Bramble, OKX, Ready, Braavos</span>
                     </span>
                     <span className="muted">→</span>
                   </button>
@@ -329,6 +358,75 @@ export function ConnectModal({
                       <span className="muted">Phantom, Solflare</span>
                     </span>
                     <span className="muted">→</span>
+                  </button>
+                </motion.div>
+              )}
+
+              {view === 'starknet' && (
+                <motion.div
+                  key="starknet"
+                  className="connect-body"
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -16 }}
+                >
+                  <p className="modal-sub">Choose a Starknet wallet to connect and keep your existing address.</p>
+                  <div className="connect-wallet-list">
+                    {installedStarknet.map((item) => {
+                      const icon = item.wallet.icon || item.info?.icon || starknetLogo;
+                      const busy = connectingWallet === item.name;
+                      return (
+                        <button
+                          key={item.name}
+                          type="button"
+                          className="connect-option"
+                          disabled={Boolean(connectingWallet)}
+                          onClick={() => void connectStarknetWallet(item.wallet, item.name)}
+                        >
+                          <span className="connect-option-icon">
+                            <img src={icon} alt="" width={28} height={28} />
+                          </span>
+                          <span className="connect-option-text">
+                            <strong>{item.name}</strong>
+                            <span className="muted">Installed</span>
+                          </span>
+                          <span className="muted">{busy ? <span className="spinner" /> : '→'}</span>
+                        </button>
+                      );
+                    })}
+                    {otherStarknet.map((item) => {
+                      const href = installUrl(item.info.downloads as Record<string, string>);
+                      if (!href) return null;
+                      return (
+                        <a
+                          key={item.info.id}
+                          className="connect-option"
+                          href={href}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <span className="connect-option-icon">
+                            <img src={item.info.icon || starknetLogo} alt="" width={28} height={28} />
+                          </span>
+                          <span className="connect-option-text">
+                            <strong>{item.name}</strong>
+                            <span className="muted">Install extension</span>
+                          </span>
+                          <span className="muted">↗</span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    className="link-btn"
+                    disabled={Boolean(connectingWallet)}
+                    onClick={() => {
+                      setError(null);
+                      setView('choose');
+                    }}
+                  >
+                    ← Back
                   </button>
                 </motion.div>
               )}

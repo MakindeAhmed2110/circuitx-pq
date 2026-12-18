@@ -3511,6 +3511,15 @@ p {
   font-weight: 600;
 }
 
+.connect-wallet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
 .otp {
   position: relative;
   display: grid;

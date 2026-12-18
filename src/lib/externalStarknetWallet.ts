@@ -1,4 +1,3 @@
-import { connect, disconnect } from '@starknet-io/get-starknet';
 import {
   Amount,
   ChainId,
@@ -11,7 +10,7 @@ import {
 } from 'starkzap';
 import {
   type Account,
-  WalletAccount,
+  WalletAccountV6,
   RpcProvider,
   RpcError,
   CallData,
@@ -24,6 +23,14 @@ const NETWORK = import.meta.env.VITE_STARKNET_NETWORK ?? 'mainnet';
 const DEFAULT_RPC: Record<string, string> = {
   mainnet: 'https://api.zan.top/public/starknet-mainnet',
   sepolia: 'https://starknet-sepolia.drpc.org',
+};
+const LAST_WALLET_KEY = 'circuitx.sn.walletId';
+
+type WalletV6Arg = Parameters<typeof WalletAccountV6.connect>[1];
+export type SelectedStarknetWallet = {
+  name?: string;
+  icon?: string;
+  features: Record<string, unknown>;
 };
 
 function rpcUrl(): string {
@@ -40,7 +47,7 @@ function resolveProvider(account: Account): RpcProvider {
   return rpcProvider();
 }
 
-let chainIdByProvider = new WeakMap<RpcProvider, Promise<ChainId>>();
+const chainIdByProvider = new WeakMap<RpcProvider, Promise<ChainId>>();
 
 function chainIdFor(provider: RpcProvider): Promise<ChainId> {
   let pending = chainIdByProvider.get(provider);
@@ -98,8 +105,6 @@ async function submitTransaction(account: Account, provider: RpcProvider, calls:
   return new Tx(transaction_hash, provider, chainId);
 }
 
-type GetStarknetWallet = Parameters<typeof WalletAccount.connect>[1];
-
 type LegacyStarknetWindow = {
   id?: string;
   name?: string;
@@ -107,57 +112,40 @@ type LegacyStarknetWindow = {
   account?: Account;
   selectedAddress?: string;
   isConnected?: boolean;
-  request?: (args: { type: string; params?: unknown }) => Promise<unknown>;
 };
 
-function isOkxWallet(selected: { id?: string; name?: string }): boolean {
-  const id = (selected.id ?? '').toLowerCase();
-  const name = (selected.name ?? '').toLowerCase();
-  return id.includes('okx') || name.includes('okx');
+function isOkxWallet(selected: { name?: string }): boolean {
+  return (selected.name ?? '').toLowerCase().includes('okx');
 }
 
-function prefersLegacyWalletApi(selected: LegacyStarknetWindow): boolean {
-  if (isOkxWallet(selected)) return true;
-  return typeof selected.request !== 'function' && typeof selected.enable === 'function';
-}
-
-function injectedOkxAccount(): Account | null {
+function injectedOkxWindow(): LegacyStarknetWindow | null {
   const win = window as unknown as {
     starknet_okxwallet?: LegacyStarknetWindow;
     okxwallet?: { starknet?: LegacyStarknetWindow };
   };
-  return win.starknet_okxwallet?.account ?? win.okxwallet?.starknet?.account ?? null;
+  return win.starknet_okxwallet ?? win.okxwallet?.starknet ?? null;
 }
 
-async function accountFromSelected(selected: GetStarknetWallet): Promise<Account> {
-  const legacy = selected as LegacyStarknetWindow;
+async function connectWithFallback(
+  selected: SelectedStarknetWallet,
+  silentMode = false,
+): Promise<Account> {
+  const target = selected as unknown as WalletV6Arg;
+  if (!isOkxWallet(selected)) {
+    return WalletAccountV6.connect(rpcProvider(), target, undefined, undefined, silentMode);
+  }
 
-  if (!prefersLegacyWalletApi(legacy)) {
-    try {
-      return await WalletAccount.connect(rpcProvider(), selected);
-    } catch {
-      // Fall through to enable()/account for wallets that only expose the older API.
+  try {
+    return await WalletAccountV6.connect(rpcProvider(), target, undefined, undefined, silentMode);
+  } catch (err) {
+    if (silentMode) throw err;
+    const okx = injectedOkxWindow();
+    if (okx && typeof okx.enable === 'function' && !okx.isConnected) {
+      await okx.enable();
     }
+    if (okx?.account) return okx.account;
+    throw err;
   }
-
-  if (typeof legacy.enable === 'function' && !legacy.isConnected) {
-    await legacy.enable();
-  }
-
-  if (legacy.account) return legacy.account;
-  const okxAccount = injectedOkxAccount();
-  if (okxAccount) return okxAccount;
-
-  return WalletAccount.connect(rpcProvider(), selected);
-}
-
-async function walletAccountFromModal(modalMode: 'alwaysAsk' | 'neverAsk'): Promise<Account | null> {
-  const selected = await connect({
-    modalMode,
-    ...(modalMode === 'alwaysAsk' ? { modalTheme: 'dark' as const } : {}),
-  });
-  if (!selected) return null;
-  return accountFromSelected(selected as GetStarknetWallet);
 }
 
 export function wrapExternalStarknetWallet(account: Account): WalletInterface {
@@ -176,11 +164,7 @@ export function wrapExternalStarknetWallet(account: Account): WalletInterface {
     },
 
     async disconnect() {
-      try {
-        await disconnect();
-      } catch {
-        // Ignore — wallet may already be disconnected.
-      }
+      localStorage.removeItem(LAST_WALLET_KEY);
     },
 
     getAccount() {
@@ -216,31 +200,37 @@ export function wrapExternalStarknetWallet(account: Account): WalletInterface {
   return wallet as unknown as WalletInterface;
 }
 
-export async function reconnectExternalStarknetWallet(): Promise<WalletInterface | null> {
+export async function reconnectExternalStarknetWallet(
+  availableWallets: readonly SelectedStarknetWallet[],
+): Promise<WalletInterface | null> {
+  const savedName = localStorage.getItem(LAST_WALLET_KEY);
+  const target =
+    (savedName ? availableWallets.find((w) => w.name === savedName) : undefined) ??
+    availableWallets[0];
+  if (!target) return null;
   try {
-    const account = await walletAccountFromModal('neverAsk');
-    return account ? wrapExternalStarknetWallet(account) : null;
+    const account = await connectWithFallback(target, true);
+    return account?.address ? wrapExternalStarknetWallet(account) : null;
   } catch {
     return null;
   }
 }
 
 export async function disconnectExternalStarknetWallet(): Promise<void> {
-  try {
-    await disconnect();
-  } catch {
-    // Ignore — wallet may already be disconnected.
-  }
+  localStorage.removeItem(LAST_WALLET_KEY);
 }
 
-export async function connectExternalStarknetWallet(): Promise<{
+export async function connectExternalStarknetWallet(
+  selected: SelectedStarknetWallet,
+): Promise<{
   wallet: WalletInterface;
   address: string;
   account: Account;
 }> {
-  const account = await walletAccountFromModal('alwaysAsk');
+  const account = await connectWithFallback(selected, false);
   if (!account) throw new Error('No Starknet wallet selected');
   const address = account.address;
   if (!address) throw new Error('Wallet did not return an address');
+  if (selected.name) localStorage.setItem(LAST_WALLET_KEY, selected.name);
   return { wallet: wrapExternalStarknetWallet(account), address, account };
 }

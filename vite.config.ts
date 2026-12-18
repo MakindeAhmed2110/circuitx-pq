@@ -114,7 +114,7 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_PRIVY_APP_ID': JSON.stringify(env.PRIVY_APP_ID ?? ''),
     },
     optimizeDeps: {
-      include: ['starknet', '@starknet-io/get-starknet'],
+      include: ['starknet', '@starknet-io/get-starknet-ui'],
     },
     server: {
       proxy: {
