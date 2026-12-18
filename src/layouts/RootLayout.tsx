@@ -16,14 +16,6 @@ const NAV = [
   { to: '/docs', label: 'Docs' },
 ];
 
-function SupportButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" className="btn-support" onClick={onClick}>
-      Support
-    </button>
-  );
-}
-
 function Footer({ onSupport }: { onSupport: () => void }) {
   const { error, loading } = useMarkets();
   const online = !error && !loading;
@@ -107,7 +99,6 @@ export function RootLayout() {
           </nav>
         </div>
         <div className="topnav-end">
-          <SupportButton onClick={openSupport} />
           <ConnectButton />
         </div>
       </header>
