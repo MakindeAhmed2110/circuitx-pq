@@ -83,10 +83,12 @@ export function DocsPage() {
                 Open CircuitX and click <strong>Connect wallet</strong>.
               </li>
               <li>
-                Sign in with email, an EVM wallet, a Solana wallet, or a Starknet wallet. CircuitX generates your
-                Starknet funds wallet and pegged trading account during setup (Starknet-wallet login uses your
-                connected Starknet address as the funds wallet). Solana logins can deposit USDC from Solana into
-                trading via Layerswap and withdraw back to the same Solana wallet.
+                Sign in with email, an EVM wallet, a Solana wallet, or a Starknet wallet (OKX, Ready, Braavos,
+                Argent). Starknet-wallet login keeps your existing Starknet address as the funds wallet. Email,
+                EVM, and Solana logins generate a new Starknet funds wallet plus a pegged trading account — if
+                your Starknet account already lives in OKX, choose <strong>Starknet wallet</strong>, not EVM.
+                Solana logins can deposit USDC from Solana into trading via Layerswap and withdraw back to the
+                same Solana wallet.
               </li>
               <li>
                 Keep a little <strong>STRK</strong> on Starknet for network fees.

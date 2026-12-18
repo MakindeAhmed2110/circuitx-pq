@@ -100,15 +100,64 @@ async function submitTransaction(account: Account, provider: RpcProvider, calls:
 
 type GetStarknetWallet = Parameters<typeof WalletAccount.connect>[1];
 
+type LegacyStarknetWindow = {
+  id?: string;
+  name?: string;
+  enable?: (options?: unknown) => Promise<string[]>;
+  account?: Account;
+  selectedAddress?: string;
+  isConnected?: boolean;
+  request?: (args: { type: string; params?: unknown }) => Promise<unknown>;
+};
+
+function isOkxWallet(selected: { id?: string; name?: string }): boolean {
+  const id = (selected.id ?? '').toLowerCase();
+  const name = (selected.name ?? '').toLowerCase();
+  return id.includes('okx') || name.includes('okx');
+}
+
+function prefersLegacyWalletApi(selected: LegacyStarknetWindow): boolean {
+  if (isOkxWallet(selected)) return true;
+  return typeof selected.request !== 'function' && typeof selected.enable === 'function';
+}
+
+function injectedOkxAccount(): Account | null {
+  const win = window as unknown as {
+    starknet_okxwallet?: LegacyStarknetWindow;
+    okxwallet?: { starknet?: LegacyStarknetWindow };
+  };
+  return win.starknet_okxwallet?.account ?? win.okxwallet?.starknet?.account ?? null;
+}
+
+async function accountFromSelected(selected: GetStarknetWallet): Promise<Account> {
+  const legacy = selected as LegacyStarknetWindow;
+
+  if (!prefersLegacyWalletApi(legacy)) {
+    try {
+      return await WalletAccount.connect(rpcProvider(), selected);
+    } catch {
+      // Fall through to enable()/account for wallets that only expose the older API.
+    }
+  }
+
+  if (typeof legacy.enable === 'function' && !legacy.isConnected) {
+    await legacy.enable();
+  }
+
+  if (legacy.account) return legacy.account;
+  const okxAccount = injectedOkxAccount();
+  if (okxAccount) return okxAccount;
+
+  return WalletAccount.connect(rpcProvider(), selected);
+}
+
 async function walletAccountFromModal(modalMode: 'alwaysAsk' | 'neverAsk'): Promise<Account | null> {
   const selected = await connect({
     modalMode,
     ...(modalMode === 'alwaysAsk' ? { modalTheme: 'dark' as const } : {}),
   });
   if (!selected) return null;
-
-  const provider = rpcProvider();
-  return WalletAccount.connect(provider, selected as GetStarknetWallet);
+  return accountFromSelected(selected as GetStarknetWallet);
 }
 
 export function wrapExternalStarknetWallet(account: Account): WalletInterface {

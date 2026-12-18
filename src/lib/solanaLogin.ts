@@ -11,6 +11,8 @@ interface NonceResponse {
   address: string;
   nonce: string;
   issuedAt: string;
+  exp: number;
+  ticket: string;
   message: string;
   domain: string;
   uri: string;
@@ -143,6 +145,8 @@ export async function loginWithSolanaWallet(): Promise<SolanaLoginResult> {
     address: challenge.address,
     nonce: challenge.nonce,
     issuedAt: challenge.issuedAt,
+    exp: challenge.exp,
+    ticket: challenge.ticket,
     signedMessage,
     signature,
   });

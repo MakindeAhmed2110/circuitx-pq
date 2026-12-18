@@ -92,19 +92,26 @@ export const handleStarknetNonce = withErrors(async (request) => {
   const { address } = await readJson(request);
   if (typeof address !== 'string') throw new HttpError(400, 'address required');
   const normalized = normalizeStarknetAddress(address);
-  const nonce = issueLoginNonce(normalized);
+  const challenge = issueLoginNonce(normalized);
   const issuedAt = Math.floor(Date.now() / 1000).toString();
-  const typed = buildLoginTypedData(normalized, nonce, issuedAt);
-  return { address: normalized, nonce, issuedAt, typedData: typed };
+  const typed = buildLoginTypedData(normalized, challenge.nonce, issuedAt);
+  return {
+    address: normalized,
+    nonce: challenge.nonce,
+    issuedAt,
+    exp: challenge.exp,
+    ticket: challenge.ticket,
+    typedData: typed,
+  };
 });
 
 export const handleStarknetLogin = withErrors(async (request) => {
   const body = await readJson(request);
-  const { address, nonce, issuedAt, signature } = body;
+  const { address, nonce, issuedAt, signature, exp, ticket } = body;
   if (typeof address !== 'string' || typeof nonce !== 'string' || typeof issuedAt !== 'string') {
     throw new HttpError(400, 'address, nonce, and issuedAt required');
   }
-  consumeLoginNonce(nonce, address);
+  consumeLoginNonce(nonce, address, Number(exp), typeof ticket === 'string' ? ticket : '');
   const typed = buildLoginTypedData(address, nonce, issuedAt);
   await verifyLoginSignature(address, typed, signature);
 

@@ -98,7 +98,7 @@ export const handleSolanaNonce = withErrors(async (request) => {
   const { address } = body;
   if (typeof address !== 'string') throw new HttpError(400, 'address required');
   const normalized = normalizeSolanaAddress(address);
-  const nonce = issueSolanaLoginNonce(normalized);
+  const challenge = issueSolanaLoginNonce(normalized);
   const issuedAt = new Date().toISOString();
   const domain =
     typeof body.domain === 'string' && body.domain.length > 0 && body.domain.length < 200
@@ -111,18 +111,20 @@ export const handleSolanaNonce = withErrors(async (request) => {
 
   return {
     address: normalized,
-    nonce,
+    nonce: challenge.nonce,
     issuedAt,
+    exp: challenge.exp,
+    ticket: challenge.ticket,
     domain,
     uri,
     statement: STATEMENT,
-    message: buildPlainMessage(normalized, nonce, issuedAt),
+    message: buildPlainMessage(normalized, challenge.nonce, issuedAt),
     siwsMessage: buildSiwsMessage({
       domain,
       address: normalized,
       statement: STATEMENT,
       uri,
-      nonce,
+      nonce: challenge.nonce,
       issuedAt,
     }),
   };
@@ -130,12 +132,12 @@ export const handleSolanaNonce = withErrors(async (request) => {
 
 export const handleSolanaLogin = withErrors(async (request) => {
   const body = await readJson(request);
-  const { address, nonce, issuedAt, signature, signedMessage } = body;
+  const { address, nonce, issuedAt, signature, signedMessage, exp, ticket } = body;
   if (typeof address !== 'string' || typeof nonce !== 'string' || typeof issuedAt !== 'string') {
     throw new HttpError(400, 'address, nonce, and issuedAt required');
   }
   const normalized = normalizeSolanaAddress(address);
-  consumeSolanaLoginNonce(nonce, normalized);
+  consumeSolanaLoginNonce(nonce, normalized, Number(exp), typeof ticket === 'string' ? ticket : '');
 
   const sig =
     typeof signature === 'string' && !/^[0-9a-fA-F]+$/.test(signature)

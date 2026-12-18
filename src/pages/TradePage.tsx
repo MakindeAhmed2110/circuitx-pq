@@ -87,7 +87,7 @@ export function TradePage() {
           </div>
         </div>
         <div className="slot-positions">
-          <AccountPanel />
+          <AccountPanel spot={spot} />
         </div>
       </div>
 

@@ -127,49 +127,66 @@ export function verifySolanaSession(token: string): SolanaSession | null {
   }
 }
 
-/** Short-lived login nonces keyed in memory (single-instance / warm lambda). */
-const nonces = new Map<string, { address: string; exp: number }>();
-const solNonces = new Map<string, { address: string; exp: number }>();
+/** Login challenges are HMAC tickets so nonce → login works across serverless instances. */
+const LOGIN_TTL_MS = 5 * 60_000;
 
-function pruneNonces(map: Map<string, { address: string; exp: number }>) {
-  if (map.size <= 500) return;
-  const now = Date.now();
-  for (const [key, value] of map) {
-    if (value.exp < now) map.delete(key);
+export interface LoginChallenge {
+  nonce: string;
+  exp: number;
+  ticket: string;
+}
+
+function loginTicket(kind: 'sn' | 'sol', address: string, nonce: string, exp: number): string {
+  return createHmac('sha256', sessionSecret())
+    .update(`${kind}\n${address}\n${nonce}\n${exp}`)
+    .digest('base64url');
+}
+
+function assertLoginTicket(
+  kind: 'sn' | 'sol',
+  address: string,
+  nonce: string,
+  exp: number,
+  ticket: string,
+): void {
+  if (!Number.isFinite(exp) || Date.now() > exp) {
+    throw new HttpError(401, 'Login nonce expired, try again');
+  }
+  const expected = loginTicket(kind, address, nonce, exp);
+  const left = Buffer.from(expected);
+  const right = Buffer.from(ticket);
+  if (left.length !== right.length || !timingSafeEqual(left, right)) {
+    throw new HttpError(401, 'Login nonce expired, try again');
   }
 }
 
-export function issueLoginNonce(address: string): string {
+export function issueLoginNonce(address: string): LoginChallenge {
   const normalized = normalizeStarknetAddress(address);
   // Must be a felt number (0x…), not a 32-char ASCII shortstring — wallets reject those as "too long".
   const nonce = `0x${randomBytes(15).toString('hex')}`;
-  nonces.set(nonce, { address: normalized, exp: Date.now() + 5 * 60_000 });
-  pruneNonces(nonces);
-  return nonce;
+  const exp = Date.now() + LOGIN_TTL_MS;
+  return { nonce, exp, ticket: loginTicket('sn', normalized, nonce, exp) };
 }
 
-export function consumeLoginNonce(nonce: string, address: string): void {
-  const entry = nonces.get(nonce);
-  nonces.delete(nonce);
-  if (!entry || entry.exp < Date.now()) throw new HttpError(401, 'Login nonce expired, try again');
-  if (entry.address !== normalizeStarknetAddress(address)) {
-    throw new HttpError(401, 'Login nonce does not match address');
+export function consumeLoginNonce(nonce: string, address: string, exp: number, ticket: string): void {
+  if (typeof ticket !== 'string' || typeof nonce !== 'string') {
+    throw new HttpError(401, 'Login nonce expired, try again');
   }
+  const normalized = normalizeStarknetAddress(address);
+  assertLoginTicket('sn', normalized, nonce, exp, ticket);
 }
 
-export function issueSolanaLoginNonce(address: string): string {
+export function issueSolanaLoginNonce(address: string): LoginChallenge {
   const normalized = normalizeSolanaAddress(address);
   const nonce = randomBytes(16).toString('hex');
-  solNonces.set(nonce, { address: normalized, exp: Date.now() + 5 * 60_000 });
-  pruneNonces(solNonces);
-  return nonce;
+  const exp = Date.now() + LOGIN_TTL_MS;
+  return { nonce, exp, ticket: loginTicket('sol', normalized, nonce, exp) };
 }
 
-export function consumeSolanaLoginNonce(nonce: string, address: string): void {
-  const entry = solNonces.get(nonce);
-  solNonces.delete(nonce);
-  if (!entry || entry.exp < Date.now()) throw new HttpError(401, 'Login nonce expired, try again');
-  if (entry.address !== normalizeSolanaAddress(address)) {
-    throw new HttpError(401, 'Login nonce does not match address');
+export function consumeSolanaLoginNonce(nonce: string, address: string, exp: number, ticket: string): void {
+  if (typeof ticket !== 'string' || typeof nonce !== 'string') {
+    throw new HttpError(401, 'Login nonce expired, try again');
   }
+  const normalized = normalizeSolanaAddress(address);
+  assertLoginTicket('sol', normalized, nonce, exp, ticket);
 }

@@ -3501,6 +3501,16 @@ p {
   font-size: 11px;
 }
 
+.connect-hint {
+  margin: 2px 2px 0;
+  line-height: 1.45;
+}
+
+.connect-hint strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .otp {
   position: relative;
   display: grid;

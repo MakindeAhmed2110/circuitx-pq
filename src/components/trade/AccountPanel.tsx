@@ -5,11 +5,16 @@ import { Tabs } from '../Tabs';
 import { toast } from '../Toaster';
 import { CoinIcon } from '../CoinIcon';
 import { useAccount, type Position } from '../../hooks/useAccount';
-import { useMarkets } from '../../markets/context';
+import { useStarknetBalances, WALLET_TOKENS } from '../../hooks/useStarknetBalances';
+import { useMarkets, type SpotMarket } from '../../markets/context';
 import { useWallet } from '../../wallet/context';
 import { cancelOrder, closePosition, transferUsdc } from '../../services/exchange';
+import { avnuSpotDisplay, isAvnuSpotSymbol } from '../../lib/avnuSpot';
+import { spotToMarket } from '../../lib/hyperliquid';
 import { formatDateTime, formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
 import { PnlShareModal, type PnlShareSnapshot } from './PnlShareModal';
+
+const STABLE_SPOT = new Set(['USDC', 'USDT']);
 
 type View = 'positions' | 'orders' | 'fills' | 'balances';
 
@@ -33,11 +38,13 @@ function toSnapshot(p: Position, markPx: number, closed = false): PnlShareSnapsh
   };
 }
 
-export function AccountPanel() {
+export function AccountPanel({ spot }: { spot?: SpotMarket }) {
   const [view, setView] = useState<View>('positions');
-  const { status, login, accessToken } = useWallet();
+  const { status, login, accessToken, wallet } = useWallet();
   const account = useAccount();
-  const { byCoin } = useMarkets();
+  const starknet = useStarknetBalances(wallet);
+  const { byCoin, spotMarkets } = useMarkets();
+  const spotMode = Boolean(spot);
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<PnlShareSnapshot | null>(null);
 
@@ -72,8 +79,15 @@ export function AccountPanel() {
     }
   };
 
+  const avnuHoldings = WALLET_TOKENS.filter(
+    (token) => !STABLE_SPOT.has(token.symbol) && (starknet.balances[token.symbol] ?? 0) > 0,
+  );
+  const hlSpotHoldings = account.spotBalances.filter((balance) => !STABLE_SPOT.has(balance.coin));
+  const spotPositionCount = avnuHoldings.length + hlSpotHoldings.length;
+  const positionCount = spotMode ? spotPositionCount : account.positions.length;
+
   const tabs = [
-    { value: 'positions', label: `Positions${account.positions.length ? ` (${account.positions.length})` : ''}` },
+    { value: 'positions', label: `Positions${positionCount ? ` (${positionCount})` : ''}` },
     { value: 'orders', label: `Open orders${account.openOrders.length ? ` (${account.openOrders.length})` : ''}` },
     { value: 'balances', label: 'Balances' },
     { value: 'fills', label: 'Trade history' },
@@ -83,11 +97,92 @@ export function AccountPanel() {
   if (status === 'signed-out') {
     body = (
       <Empty>
-        <span className="t-b2 muted">Connect your wallet to see positions</span>
+        <span className="t-b2 muted">
+          {spotMode && view === 'positions' ? 'Connect your wallet to see spot positions' : 'Connect your wallet to see positions'}
+        </span>
         <button className="t-h4 aqua-link" onClick={login}>
           Connect wallet →
         </button>
       </Empty>
+    );
+  } else if (view === 'positions' && spotMode) {
+    body = spotPositionCount ? (
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Asset</th>
+            <th>Size</th>
+            <th>Value</th>
+            <th>Mark price</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {avnuHoldings.map((token) => {
+            const amount = starknet.balances[token.symbol] ?? 0;
+            const mark = starknet.priceOf(token);
+            const display = isAvnuSpotSymbol(token.symbol) ? avnuSpotDisplay(token.symbol) : token.symbol;
+            const market = isAvnuSpotSymbol(token.symbol)
+              ? spotMarkets.find((item) => item.venue === 'avnu' && item.symbol === token.symbol)
+              : undefined;
+            return (
+              <tr key={`avnu-${token.symbol}`}>
+                <td>
+                  <span className="asset-cell">
+                    <CoinIcon coin={token.icon} size={16} />
+                    {market ? <Link to={`/trade/${spotToMarket(market.symbol)}`}>{display}</Link> : display}
+                    <span className="lev-chip">Spot</span>
+                  </span>
+                </td>
+                <td>
+                  {formatSize(amount, token.displayDecimals)} {display}
+                </td>
+                <td>{formatUsd(amount * mark)}</td>
+                <td>{mark ? formatPrice(mark) : '-'}</td>
+                <td>
+                  {market && (
+                    <Link className="row-btn" to={`/trade/${spotToMarket(market.symbol)}`}>
+                      Trade
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {hlSpotHoldings.map((balance) => {
+            const market = spotMarkets.find(
+              (item) => item.venue !== 'avnu' && (item.base === balance.coin || item.symbol === balance.coin),
+            );
+            const mark = market?.midPx ?? byCoin.get(balance.coin)?.midPx ?? 0;
+            const display = market?.base ?? balance.coin;
+            return (
+              <tr key={`hl-${balance.coin}`}>
+                <td>
+                  <span className="asset-cell">
+                    <CoinIcon coin={display} size={16} />
+                    {market ? <Link to={`/trade/${spotToMarket(market.symbol)}`}>{display}</Link> : display}
+                    <span className="lev-chip">Spot</span>
+                  </span>
+                </td>
+                <td>
+                  {formatSize(balance.total, market?.szDecimals ?? 4)} {display}
+                </td>
+                <td>{mark ? formatUsd(balance.total * mark) : '-'}</td>
+                <td>{mark ? formatPrice(mark) : '-'}</td>
+                <td>
+                  {market && (
+                    <Link className="row-btn" to={`/trade/${spotToMarket(market.symbol)}`}>
+                      Trade
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    ) : (
+      <Empty>No spot positions</Empty>
     );
   } else if (view === 'positions') {
     body = account.positions.length ? (
@@ -275,6 +370,31 @@ export function AccountPanel() {
               </Link>
             </td>
           </tr>
+          {(spotMode ? WALLET_TOKENS : []).map((token) => {
+            const amount = starknet.balances[token.symbol];
+            if (amount === null || amount <= 0) return null;
+            const display = isAvnuSpotSymbol(token.symbol) ? avnuSpotDisplay(token.symbol) : token.symbol;
+            return (
+              <tr key={`starknet-${token.symbol}`}>
+                <td>
+                  <span className="asset-cell">
+                    <CoinIcon coin={token.icon} size={16} /> {display}
+                    <span className="muted"> Starknet</span>
+                  </span>
+                </td>
+                <td>{STABLE_SPOT.has(token.symbol) ? formatUsd(amount) : formatSize(amount, token.displayDecimals)}</td>
+                <td>{STABLE_SPOT.has(token.symbol) ? formatUsd(amount) : formatSize(amount, token.displayDecimals)}</td>
+                <td>-</td>
+                <td>
+                  {isAvnuSpotSymbol(token.symbol) && (
+                    <Link className="row-btn" to={`/trade/${spotToMarket(token.symbol)}`}>
+                      Trade
+                    </Link>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
           {account.spotBalances.map((b) => (
             <tr key={b.coin}>
               <td>

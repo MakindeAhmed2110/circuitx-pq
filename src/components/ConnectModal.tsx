@@ -295,7 +295,7 @@ export function ConnectModal({
                     </span>
                     <span className="connect-option-text">
                       <strong>Starknet wallet</strong>
-                      <span className="muted">Ready, Braavos, Argent</span>
+                      <span className="muted">OKX, Ready, Braavos, Argent</span>
                     </span>
                     <span className="muted">→</span>
                   </button>
@@ -316,6 +316,10 @@ export function ConnectModal({
                     </span>
                     <span className="muted">→</span>
                   </button>
+                  <p className="connect-hint t-b3 muted">
+                    Already have a Starknet account in OKX? Use <strong>Starknet wallet</strong> above so CircuitX
+                    keeps that address. EVM login creates a new Starknet funds wallet.
+                  </p>
                   <button className="connect-option" disabled={emailBusy} onClick={() => void submitSolana()}>
                     <span className="connect-option-icon">
                       <img src={solanaLogo} alt="" width={32} height={32} />

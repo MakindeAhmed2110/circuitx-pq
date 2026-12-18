@@ -32,6 +32,12 @@ export const WALLET_TOKENS: WalletToken[] = [
 ];
 
 const REFRESH_MS = 15_000;
+const starknetBalanceListeners = new Set<() => void>();
+
+/** Re-read Starknet wallet balances in every mounted `useStarknetBalances` consumer. */
+export function notifyStarknetBalances() {
+  starknetBalanceListeners.forEach((listener) => listener());
+}
 
 export type Balances = Record<WalletSymbol, number | null>;
 
@@ -51,7 +57,15 @@ export function useStarknetBalances(wallet: WalletInterface | null) {
   const { byCoin, spotMarkets } = useMarkets();
   const [balances, setBalances] = useState<Balances>(EMPTY);
   const [tick, setTick] = useState(0);
-  const refresh = useCallback(() => setTick((n) => n + 1), []);
+  const refresh = useCallback(() => notifyStarknetBalances(), []);
+
+  useEffect(() => {
+    const onRefresh = () => setTick((n) => n + 1);
+    starknetBalanceListeners.add(onRefresh);
+    return () => {
+      starknetBalanceListeners.delete(onRefresh);
+    };
+  }, []);
 
   useEffect(() => {
     if (!wallet) {

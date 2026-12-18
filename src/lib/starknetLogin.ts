@@ -19,6 +19,8 @@ interface NonceResponse {
   address: string;
   nonce: string;
   issuedAt: string;
+  exp: number;
+  ticket: string;
   typedData: TypedData;
 }
 
@@ -29,7 +31,7 @@ interface LoginApiResponse {
 }
 
 /**
- * Connect Ready/Braavos/Argent, sign a CircuitX login, and peg a trading account
+ * Connect Ready/Braavos/Argent/OKX, sign a CircuitX login, and peg a trading account
  * to that Starknet address. The connected wallet itself is the funds wallet.
  */
 export async function loginWithStarknetWallet(): Promise<StarknetLoginResult> {
@@ -42,6 +44,8 @@ export async function loginWithStarknetWallet(): Promise<StarknetLoginResult> {
     address: challenge.address,
     nonce: challenge.nonce,
     issuedAt: challenge.issuedAt,
+    exp: challenge.exp,
+    ticket: challenge.ticket,
     signature,
   });
 

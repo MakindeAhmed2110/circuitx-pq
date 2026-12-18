@@ -237,7 +237,7 @@ function StarknetWalletBridge({ children }: { children: ReactNode }) {
           const reconnected = await reconnectStarknetWallet();
           if (cancelled) return;
           if (!reconnected) {
-            throw new Error('Reconnect your Starknet wallet (Ready / Braavos / Argent) to continue');
+            throw new Error('Reconnect your Starknet wallet (OKX / Ready / Braavos / Argent) to continue');
           }
           if (BigInt(String(reconnected.address)) !== BigInt(snSession!.loginAddress)) {
             throw new Error('Connected wallet does not match the login address — connect the same account');
