@@ -3,6 +3,8 @@ import { motion } from 'motion/react';
 import { toPng } from 'html-to-image';
 import { coinSymbol } from '../../lib/hyperliquid';
 import { formatPercent } from '../../lib/format';
+import { QUANTUM_SCHEME_LABEL, quantumLabel } from '../../lib/quantumAccount';
+import { useQuantumStatus } from '../../hooks/useQuantumStatus';
 import { toast } from '../Toaster';
 import { PnlCard, PNL_CARD_SIZE } from './PnlCard';
 
@@ -33,6 +35,7 @@ export function PnlShareModal({
   const { coin, side, leverage, pnlPct, entryPx, markPx, closed } = snapshot;
   const symbol = coinSymbol(coin);
   const headline = closed ? 'Trade closed' : 'Share PnL';
+  const quantum = useQuantumStatus();
 
   const exportPng = async () => {
     const node = cardRef.current;
@@ -109,6 +112,7 @@ export function PnlShareModal({
       }
       const text = [
         `${side === 'long' ? 'Long' : 'Short'} ${symbol} ${leverage}x · ${formatPercent(pnlPct, 2)}`,
+        ...(quantum ? ['', `Traded from a quantum-protected Starknet account (${QUANTUM_SCHEME_LABEL[quantum.scheme]}).`] : []),
         '',
         `Trade on CircuitX ${SITE}`,
       ].join('\n');
@@ -167,6 +171,7 @@ export function PnlShareModal({
               markPx={markPx || entryPx}
               referral={REFERRAL}
               qrUrl={SITE}
+              quantum={quantum ? quantumLabel(quantum) : null}
             />
           </div>
         </div>

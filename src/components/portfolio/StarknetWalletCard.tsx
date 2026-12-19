@@ -7,7 +7,10 @@ import { exportPrivateKey } from '../../services/wallet';
 import { gasPlan, gasReserve, NO_GAS_MESSAGE, prepareAccount, type GasPlan } from '../../lib/starknetFees';
 import { WALLET_TOKENS, type Balances, type WalletSymbol, type WalletToken } from '../../hooks/useStarknetBalances';
 import { formatSize, formatUsd, num, shorten } from '../../lib/format';
+import { lastStarknetWalletName } from '../../lib/externalStarknetWallet';
+import { useQuantumStatus } from '../../hooks/useQuantumStatus';
 import { CopyButton } from '../CopyButton';
+import { QuantumBadge } from '../QuantumBadge';
 import { QrCode } from '../QrCode';
 import { Tabs } from '../Tabs';
 import { TokenLogo } from '../TokenLogo';
@@ -680,8 +683,10 @@ export function StarknetWalletCard({
   withdrawFromTrading: ReactNode;
   onBridge?: () => void;
 }) {
-  const { wallet, address, deployed, tradingAddress } = useWallet();
+  const { wallet, address, deployed, tradingAddress, loginMethod } = useWallet();
   const [modal, setModal] = useState<'deposit' | 'withdraw' | null>(null);
+  const quantum = useQuantumStatus();
+  const usesBramble = loginMethod === 'starknet' && /bramble/i.test(lastStarknetWalletName() ?? '');
 
   return (
     <motion.section
@@ -699,6 +704,12 @@ export function StarknetWalletCard({
             <span className="t-b3">{deployed ? 'Active' : 'Not activated'}</span>
           </span>
           {!deployed && wallet && <ActivateAccount wallet={wallet} balances={balances} />}
+          {quantum && <QuantumBadge status={quantum} />}
+          {!quantum && deployed && usesBramble && (
+            <a className="aqua-link t-b3" href="https://bramble.fi/docs/" target="_blank" rel="noreferrer">
+              Turn on quantum protection in Bramble ↗
+            </a>
+          )}
         </div>
         <div className="sw-address">
           <span className="mono">{address ? shorten(address, 10, 8) : '-'}</span>

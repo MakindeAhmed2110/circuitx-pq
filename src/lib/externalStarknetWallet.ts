@@ -37,8 +37,17 @@ function rpcUrl(): string {
   return import.meta.env.VITE_STARKNET_RPC_URL ?? DEFAULT_RPC[NETWORK] ?? DEFAULT_RPC.mainnet;
 }
 
-function rpcProvider(): RpcProvider {
+export function rpcProvider(): RpcProvider {
   return new RpcProvider({ nodeUrl: rpcUrl(), specVersion: '0.9.0' });
+}
+
+/** Display name of the last connected extension wallet, e.g. "Bramble". */
+export function lastStarknetWalletName(): string | null {
+  try {
+    return localStorage.getItem(LAST_WALLET_KEY);
+  } catch {
+    return null;
+  }
 }
 
 function resolveProvider(account: Account): RpcProvider {

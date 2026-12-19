@@ -5,7 +5,7 @@ import { useWallet } from '../wallet/context';
 import { useSubscription } from './useSubscription';
 
 type ClearinghouseState = Awaited<ReturnType<typeof info.clearinghouseState>>;
-type OpenOrder = Awaited<ReturnType<typeof info.frontendOpenOrders>>[number];
+export type OpenOrder = Awaited<ReturnType<typeof info.frontendOpenOrders>>[number];
 type Fill = Awaited<ReturnType<typeof info.userFills>>[number];
 type SpotState = Awaited<ReturnType<typeof info.spotClearinghouseState>>;
 

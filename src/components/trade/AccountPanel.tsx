@@ -13,6 +13,8 @@ import { avnuSpotDisplay, isAvnuSpotSymbol } from '../../lib/avnuSpot';
 import { spotToMarket } from '../../lib/hyperliquid';
 import { formatDateTime, formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
 import { PnlShareModal, type PnlShareSnapshot } from './PnlShareModal';
+import { ManagePositionModal, type ManageTab } from './ManagePositionModal';
+import { positionTpsl, triggerPrice } from './positionTpsl';
 
 const STABLE_SPOT = new Set(['USDC', 'USDT']);
 
@@ -47,6 +49,9 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
   const spotMode = Boolean(spot);
   const [busy, setBusy] = useState<string | null>(null);
   const [share, setShare] = useState<PnlShareSnapshot | null>(null);
+  const [manage, setManage] = useState<{ coin: string; tab: ManageTab } | null>(null);
+  const managed = manage ? account.positions.find((p) => p.coin === manage.coin) : undefined;
+  const managedMarket = managed ? byCoin.get(managed.coin) : undefined;
 
   const run = async (key: string, task: () => Promise<unknown>, success: string) => {
     setBusy(key);
@@ -197,6 +202,7 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
             <th>Unrealized P&amp;L</th>
             <th>Liq. price</th>
             <th>Margin</th>
+            <th>TP / SL</th>
             <th />
           </tr>
         </thead>
@@ -204,6 +210,7 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
           <AnimatePresence initial={false}>
             {account.positions.map((p) => {
               const market = byCoin.get(p.coin);
+              const tpsl = positionTpsl(account.openOrders, p.coin);
               return (
                 <motion.tr key={p.coin} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                   <td>
@@ -229,6 +236,22 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
                     {formatUsd(p.marginUsed)} <span className="muted">{p.leverageType}</span>
                   </td>
                   <td>
+                    <button
+                      className="tpsl-cell"
+                      type="button"
+                      disabled={!market}
+                      onClick={() => setManage({ coin: p.coin, tab: 'tpsl' })}
+                      aria-label={`Edit TP/SL for ${p.coin}`}
+                    >
+                      <span className={tpsl.tp ? 'up' : 'muted'}>{tpsl.tp ? formatPrice(triggerPrice(tpsl.tp)) : '-'}</span>
+                      <span className="muted"> / </span>
+                      <span className={tpsl.sl ? 'down' : 'muted'}>{tpsl.sl ? formatPrice(triggerPrice(tpsl.sl)) : '-'}</span>
+                      <span className="tpsl-edit" aria-hidden>
+                        ✎
+                      </span>
+                    </button>
+                  </td>
+                  <td>
                     <span className="row-actions">
                       <button
                         className="pnl-btn"
@@ -240,9 +263,16 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
                       <button
                         className="row-btn"
                         disabled={!market || busy === p.coin}
-                        onClick={() => void closeAndShare(p)}
+                        onClick={() => setManage({ coin: p.coin, tab: 'reverse' })}
                       >
-                        {busy === p.coin ? 'Closing…' : 'Market close'}
+                        Reverse
+                      </button>
+                      <button
+                        className="row-btn"
+                        disabled={!market || busy === p.coin}
+                        onClick={() => setManage({ coin: p.coin, tab: 'close' })}
+                      >
+                        {busy === p.coin ? 'Closing…' : 'Close'}
                       </button>
                     </span>
                   </td>
@@ -456,6 +486,24 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
       </section>
       <AnimatePresence>
         {share ? <PnlShareModal key="pnl-share" snapshot={share} onClose={() => setShare(null)} /> : null}
+      </AnimatePresence>
+      <AnimatePresence>
+        {manage && managed && managedMarket ? (
+          <ManagePositionModal
+            key={`manage-${managed.coin}`}
+            position={managed}
+            market={managedMarket}
+            openOrders={account.openOrders}
+            initialTab={manage.tab}
+            accessToken={accessToken}
+            onClose={() => setManage(null)}
+            onChanged={account.refresh}
+            onFullClose={() => {
+              setManage(null);
+              void closeAndShare(managed);
+            }}
+          />
+        ) : null}
       </AnimatePresence>
     </>
   );

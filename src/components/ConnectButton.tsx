@@ -4,13 +4,17 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useWallet } from '../wallet/context';
 import { useAccount } from '../hooks/useAccount';
 import { useStarknetBalances } from '../hooks/useStarknetBalances';
+import { useQuantumStatus } from '../hooks/useQuantumStatus';
 import { formatUsd, shorten } from '../lib/format';
+import { quantumLabel } from '../lib/quantumAccount';
 import { CopyButton } from './CopyButton';
+import { QuantumBadge } from './QuantumBadge';
 
 export function ConnectButton() {
   const { status, address, tradingAddress, wallet, login, logout } = useWallet();
   const { accountValue } = useAccount();
   const starknet = useStarknetBalances(wallet);
+  const quantum = useQuantumStatus();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -42,6 +46,7 @@ export function ConnectButton() {
               {formatUsd(accountValue + starknet.totalUsd)}
             </span>
             <span className="account-address">{address && shorten(address)}</span>
+            {quantum && <QuantumBadge status={quantum} compact />}
           </button>
           <AnimatePresence>
             {open && (
@@ -58,6 +63,12 @@ export function ConnectButton() {
                     {address && shorten(address, 8, 6)} {address && <CopyButton value={address} />}
                   </span>
                 </div>
+                {quantum && (
+                  <div className="dropdown-row">
+                    <span className="muted">Quantum protection</span>
+                    <span className="quantum-text">{quantumLabel(quantum)}</span>
+                  </div>
+                )}
                 <div className="dropdown-row">
                   <span className="muted">Trading account · {formatUsd(accountValue)}</span>
                   <span className="mono">

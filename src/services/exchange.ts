@@ -126,13 +126,52 @@ export async function closePosition(market: Market, size: number, accessToken: A
 }
 
 export async function cancelOrder(asset: number, oid: number, accessToken: AccessToken) {
+  await cancelOrders(asset, [oid], accessToken);
+}
+
+export async function cancelOrders(asset: number, oids: number[], accessToken: AccessToken) {
+  if (!oids.length) return;
   const response = await callApi<OrderResponse>(
     '/api/hl/exchange',
-    { type: 'cancel', params: { cancels: [{ a: asset, o: oid }] } },
+    { type: 'cancel', params: { cancels: oids.map((o) => ({ a: asset, o })) } },
     accessToken,
   );
   const error = firstError(response);
   if (error) throw new Error(error);
+}
+
+/**
+ * Standalone reduce-only TP/SL triggers for an open position (signed size: >0 long, <0 short).
+ * Each trigger is sized to the whole position, so it closes everything when it fires.
+ */
+export async function placePositionTpsl(
+  market: Market,
+  positionSize: number,
+  prices: { takeProfitPx?: number; stopLossPx?: number },
+  accessToken: AccessToken,
+) {
+  const size = roundSize(Math.abs(positionSize), market.szDecimals);
+  if (Number(size) <= 0) throw new Error('Position size is below the minimum for this market');
+  const isLong = positionSize > 0;
+  const orders: WireOrder[] = [];
+  if (prices.takeProfitPx) orders.push(protectiveOrder(market, isLong, size, prices.takeProfitPx, 'tp'));
+  if (prices.stopLossPx) orders.push(protectiveOrder(market, isLong, size, prices.stopLossPx, 'sl'));
+  if (!orders.length) return;
+  const response = await callApi<OrderResponse>(
+    '/api/hl/exchange',
+    { type: 'order', params: { orders, grouping: 'na' } },
+    accessToken,
+  );
+  const error = firstError(response);
+  if (error) throw new Error(error);
+}
+
+/** Flip a position to the other side at the same size with one market order. */
+export async function reversePosition(market: Market, positionSize: number, accessToken: AccessToken) {
+  return placeOrder(
+    { market, isBuy: positionSize < 0, size: Math.abs(positionSize) * 2, kind: 'market', reduceOnly: false },
+    accessToken,
+  );
 }
 
 export interface SpotOrderRequest {

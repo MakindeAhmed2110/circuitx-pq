@@ -2485,6 +2485,33 @@ p {
   color: rgba(255, 255, 255, 0.72);
 }
 
+/* Post-quantum (Bramble Quantum Account) badge */
+.quantum-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(184, 188, 249, 0.18), rgba(19, 221, 197, 0.18));
+  box-shadow: inset 0 0 0 1px rgba(184, 188, 249, 0.35);
+  color: #d9dbff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.quantum-chip svg {
+  color: var(--aqua);
+  flex-shrink: 0;
+}
+
+.quantum-text {
+  color: #d9dbff;
+  font-family: var(--font-mono);
+}
+
 .wallet-balances {
   display: flex;
   align-items: center;
@@ -4412,6 +4439,113 @@ p {
   color: #7ff5db;
 }
 
+/* ---------- Position management (TP/SL, partial close, reverse) ---------- */
+
+.tpsl-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 6px;
+  border-radius: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background 0.2s;
+}
+
+.tpsl-cell:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tpsl-edit {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tpsl-cell:hover .tpsl-edit {
+  color: var(--aqua);
+}
+
+.manage-modal {
+  max-width: 420px;
+}
+
+.manage-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.manage-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manage-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.manage-step {
+  padding: 8px 0;
+  border-radius: 2px;
+  background: var(--glass);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  transition: background 0.2s, box-shadow 0.2s, color 0.2s;
+}
+
+.manage-step:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.manage-step.active {
+  background: rgba(19, 221, 197, 0.15);
+  box-shadow: inset 0 0 0 1px rgba(19, 221, 197, 0.6);
+  color: var(--aqua);
+}
+
+.manage-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--glass);
+}
+
+.manage-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.manage-note {
+  margin: -4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.manage-copy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.manage-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.manage-actions .btn-place {
+  flex: 1;
+}
+
 .pnl-share-modal {
   width: min(460px, calc(100vw - 24px));
   padding-bottom: 22px;
@@ -4500,6 +4634,41 @@ p {
   height: 44px;
   display: block;
   object-fit: contain;
+}
+
+.pnl-card-quantum {
+  position: absolute;
+  top: 86px;
+  right: 38px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 26px 16px 20px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(184, 188, 249, 0.2), rgba(16, 237, 191, 0.2));
+  box-shadow: inset 0 0 0 2px rgba(184, 188, 249, 0.4);
+  color: #10edbf;
+}
+
+.pnl-card-quantum-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pnl-card-quantum-title {
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 34px;
+  letter-spacing: -0.6px;
+  color: #f8fcfc;
+}
+
+.pnl-card-quantum-scheme {
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 26px;
+  color: #d9dbff;
 }
 
 .pnl-card-trade {

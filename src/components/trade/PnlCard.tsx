@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useState } from 'react';
 import { QrCode } from '../QrCode';
+import { ShieldIcon } from '../QuantumBadge';
 import { cmcIcon, coinIcon, coinSymbol } from '../../lib/hyperliquid';
 import { formatPercent, formatPrice } from '../../lib/format';
 import bgWide from '../../assets/pnl/bg-wide.png';
@@ -20,6 +21,8 @@ export interface PnlCardProps {
   referral: string;
   /** Destination encoded in the QR — CircuitX website. */
   qrUrl: string;
+  /** Post-quantum scheme label (e.g. "Falcon-512 · Hybrid") when the account is quantum-protected. */
+  quantum?: string | null;
 }
 
 function PnlTokenIcon({ coin }: { coin: string }) {
@@ -69,7 +72,7 @@ function PnlTokenIcon({ coin }: { coin: string }) {
 }
 
 export const PnlCard = forwardRef<HTMLDivElement, PnlCardProps>(function PnlCard(
-  { coin, side, leverage, pnlPct, entryPx, markPx, referral, qrUrl },
+  { coin, side, leverage, pnlPct, entryPx, markPx, referral, qrUrl, quantum },
   ref,
 ) {
   const symbol = coinSymbol(coin);
@@ -85,6 +88,16 @@ export const PnlCard = forwardRef<HTMLDivElement, PnlCardProps>(function PnlCard
         <img src={brandMark} alt="" className="pnl-card-mark" />
         <img src={brandWordmark} alt="CircuitX" className="pnl-card-wordmark" />
       </div>
+
+      {quantum && (
+        <div className="pnl-card-quantum">
+          <ShieldIcon size={40} />
+          <span className="pnl-card-quantum-text">
+            <span className="pnl-card-quantum-title">Quantum-protected</span>
+            <span className="pnl-card-quantum-scheme">{quantum}</span>
+          </span>
+        </div>
+      )}
 
       <div className="pnl-card-trade">
         <div className="pnl-card-position">

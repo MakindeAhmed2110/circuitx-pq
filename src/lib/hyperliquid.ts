@@ -17,7 +17,8 @@ export function roundPrice(price: number, szDecimals: number): string {
 
 export function roundSize(size: number, szDecimals: number): string {
   const factor = 10 ** szDecimals;
-  return trimZeros((Math.floor(size * factor) / factor).toFixed(szDecimals));
+  // Epsilon keeps float error (e.g. 2.3 * 100 = 229.999…) from dropping a whole tick.
+  return trimZeros((Math.floor(size * factor + 1e-9) / factor).toFixed(szDecimals));
 }
 
 function trimZeros(value: string): string {
