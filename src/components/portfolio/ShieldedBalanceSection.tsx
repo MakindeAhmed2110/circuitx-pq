@@ -97,8 +97,10 @@ function ShieldModal({
     };
   }, [address]);
 
-  const blocked = status === 'undeployed' || status === 'unregistered';
-  const showActivate = status === 'unregistered' || (status !== 'registered' && status !== 'undeployed' && needsActivation);
+  // Unregistered accounts are not blocked: Ready registers inside the first deposit; Bramble needs a separate register.
+  const blocked = status === 'undeployed';
+  const showActivate = status !== 'registered' && status !== 'undeployed' && needsActivation;
+  const firstShield = status === 'unregistered' && !needsActivation;
 
   useEffect(() => {
     if (mode !== 'unshield' || shielded !== null) return;
@@ -227,12 +229,17 @@ function ShieldModal({
             </div>
           )}
 
+          {firstShield && (
+            <p className="manage-note muted">
+              First private transaction on this account: your wallet will also register your viewing key, so it may ask for one extra approval.
+            </p>
+          )}
+
           {showActivate && (
             <div className="sw-shielded-prompt">
               <span className="t-b3 muted">
-                Private balances are not activated on this account yet. Open your wallet and use its own <strong>Shield</strong> once
-                (Bramble and Ready register your viewing key on that first shield). This screen unlocks automatically once the
-                registration is on-chain.
+                Your wallet didn't activate private balances during this shield. Activate them below, or use <strong>Shield</strong>{' '}
+                once inside your wallet (Bramble activates there automatically). This unlocks as soon as the registration is on-chain.
               </span>
               <ActivateButton wallet={wallet} onActivated={() => setNeedsActivation(false)} />
             </div>
