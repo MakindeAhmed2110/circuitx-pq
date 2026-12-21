@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { PrivyClient, type Wallet } from '@privy-io/node';
 import { HttpError, readJson, withErrors } from './http.js';
 import {
@@ -6,7 +7,7 @@ import {
   type SolanaSession,
   type StarknetSession,
 } from './session.js';
-import { externalIdFor, privySigninFromUser, upsertAppUser } from './users.js';
+import { externalIdFor, findAppUserWallets, privySigninFromUser, upsertAppUser } from './users.js';
 
 const FELT_HEX = /^0x[0-9a-fA-F]{1,64}$/;
 
@@ -97,31 +98,79 @@ export async function getOrCreateWallet(userId: string, chainType: ChainType): P
 
 /**
  * Trading / Starknet wallets for external Starknet-wallet logins.
- * Owned by the app authorization key (no Privy end-user), pegged via idempotency key.
+ * Owned by the app authorization key (no Privy end-user).
+ *
+ * Privy idempotency keys only dedupe wallet creation for 24 hours, so a bare
+ * `create` on every login mints a fresh empty wallet a day later and orphans
+ * the previous one's funds. Resolve the stored wallet first (DB address ->
+ * Privy lookup), then by a permanent external_id, and only create as a last
+ * resort (idempotency key still guards concurrent first logins).
  */
+async function findWalletByAddress(address: string, chainType: ChainType): Promise<Wallet | undefined> {
+  for await (const wallet of privy().wallets().list({ address, chain_type: chainType })) {
+    return wallet;
+  }
+  return undefined;
+}
+
+/** Compact, URL-safe, write-once Privy external_id for a login wallet (max 64 chars). */
+function loginWalletExternalId(prefix: 'sn' | 'sol', chainType: ChainType, identity: string): string {
+  const digest = createHash('sha256').update(identity.toLowerCase()).digest('hex').slice(0, 32);
+  return `cx-${prefix}-${chainType}-${digest}`;
+}
+
+async function findLoginWallet(
+  externalId: string,
+  chainType: ChainType,
+  storedAddress: string | null | undefined,
+): Promise<Wallet | undefined> {
+  try {
+    if (storedAddress) {
+      const wallet = await findWalletByAddress(storedAddress, chainType);
+      if (wallet) return wallet;
+      console.error(`Stored ${chainType} wallet ${storedAddress} not found in Privy; falling back to external_id lookup`);
+    }
+    for await (const wallet of privy().wallets().list({ external_id: externalId, chain_type: chainType })) {
+      return wallet;
+    }
+  } catch (error) {
+    console.error('Login wallet lookup failed, falling back to create:', error instanceof Error ? error.message : error);
+  }
+  return undefined;
+}
+
 export async function getOrCreateStarknetLoginWallet(
   starknetAddress: string,
   chainType: ChainType,
 ): Promise<Wallet> {
-  const key = `circuitx-${chainType}-sn-${starknetAddress.toLowerCase()}`;
+  const externalId = loginWalletExternalId('sn', chainType, starknetAddress);
+  const stored = await findAppUserWallets(externalIdFor('starknet', starknetAddress));
+  const existing = await findLoginWallet(externalId, chainType, stored?.tradingAddress);
+  if (existing) return existing;
   return privy()
     .wallets()
     .create({
       chain_type: chainType,
       additional_signers: [{ signer_id: appSigner().signerId }],
-      idempotency_key: key,
+      external_id: externalId,
+      idempotency_key: `circuitx-${chainType}-sn-${starknetAddress.toLowerCase()}`,
     });
 }
 
 /** App-owned wallets pegged to a Solana pubkey (funds Starknet + HL trading EVM). */
 export async function getOrCreateSolanaLoginWallet(solanaAddress: string, chainType: ChainType): Promise<Wallet> {
-  const key = `circuitx-${chainType}-sol-${solanaAddress}`;
+  const externalId = loginWalletExternalId('sol', chainType, solanaAddress);
+  const stored = await findAppUserWallets(externalIdFor('solana', solanaAddress));
+  const storedAddress = chainType === 'ethereum' ? stored?.tradingAddress : stored?.starknetWallet;
+  const existing = await findLoginWallet(externalId, chainType, storedAddress);
+  if (existing) return existing;
   return privy()
     .wallets()
     .create({
       chain_type: chainType,
       additional_signers: [{ signer_id: appSigner().signerId }],
-      idempotency_key: key,
+      external_id: externalId,
+      idempotency_key: `circuitx-${chainType}-sol-${solanaAddress}`,
     });
 }
 

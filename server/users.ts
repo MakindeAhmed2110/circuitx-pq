@@ -91,6 +91,31 @@ export function privySigninFromUser(
   };
 }
 
+export interface StoredUserWallets {
+  starknetWallet: string | null;
+  tradingAddress: string | null;
+}
+
+/** Stored wallet addresses for an external identity, or null when unknown/DB down. Never throws. */
+export async function findAppUserWallets(externalId: string): Promise<StoredUserWallets | null> {
+  if (!dbConfigured()) return null;
+  try {
+    const sql = db();
+    const rows = await sql`
+      select starknet_wallet, trading_address
+      from public.app_users
+      where external_id = ${externalId}
+      limit 1
+    `;
+    const row = rows[0] as { starknet_wallet: string | null; trading_address: string | null } | undefined;
+    if (!row) return null;
+    return { starknetWallet: row.starknet_wallet, tradingAddress: row.trading_address };
+  } catch (error) {
+    console.error('app_users wallet lookup failed:', error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
 /** Upsert a user on sign-in. Never throws to callers — login must not fail if DB is down. */
 export async function upsertAppUser(record: AppUserRecord): Promise<void> {
   if (!dbConfigured()) {
