@@ -13,6 +13,7 @@ const NAV = [
   { to: '/markets', label: 'Markets' },
   { to: '/portfolio', label: 'Portfolio' },
   { to: '/referrals', label: 'Referrals' },
+  { to: '/tokenomics', label: 'Tokenomics' },
   { to: '/docs', label: 'Docs' },
 ];
 
@@ -34,6 +35,9 @@ function Footer({ onSupport }: { onSupport: () => void }) {
         </Link>
         <Link to="/referrals" className="t-b3 muted">
           Referrals
+        </Link>
+        <Link to="/tokenomics" className="t-b3 muted">
+          Tokenomics
         </Link>
         <Link to="/docs" className="t-b3 muted">
           Docs
@@ -76,7 +80,9 @@ export function RootLayout() {
                         ? section === 'portfolio'
                         : label === 'Referrals'
                           ? section === 'referrals'
-                          : label === 'Docs'
+                          : label === 'Tokenomics'
+                            ? section === 'tokenomics'
+                            : label === 'Docs'
                             ? section === 'docs'
                             : false;
               return (

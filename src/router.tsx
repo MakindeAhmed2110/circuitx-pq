@@ -7,6 +7,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PortfolioPage } from './pages/PortfolioPage';
 import { ReferralLandingPage } from './pages/ReferralLandingPage';
 import { ReferralsPage } from './pages/ReferralsPage';
+import { TokenomicsPage } from './pages/TokenomicsPage';
 import { TradePage } from './pages/TradePage';
 import { DEFAULT_MARKET, DEFAULT_SPOT_MARKET, marketToSpot } from './lib/hyperliquid';
 
@@ -30,6 +31,8 @@ export const router = createBrowserRouter([
       { path: 'portfolio', Component: PortfolioPage },
       { path: 'referrals', Component: ReferralsPage },
       { path: 'r/:code', Component: ReferralLandingPage },
+      { path: 'tokenomics', Component: TokenomicsPage },
+      { path: 'stats', loader: () => redirect('/tokenomics') },
       { path: 'docs', Component: DocsPage },
       { path: '*', Component: NotFoundPage },
     ],
