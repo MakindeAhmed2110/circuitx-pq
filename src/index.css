@@ -2512,6 +2512,76 @@ p {
   font-family: var(--font-mono);
 }
 
+/* STRK20 private / shielded balances */
+.sw-shielded {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.sw-shielded-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sw-shielded-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sw-shielded-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.strk20-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(184, 188, 249, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(184, 188, 249, 0.32);
+  color: var(--lavender);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sw-shielded-prompt {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  background: var(--glass);
+}
+
+.sw-shielded-prompt > span {
+  flex: 1 1 220px;
+  min-width: 0;
+  white-space: normal;
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.5;
+}
+
+.sw-shielded-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--glass);
+}
+
 .wallet-balances {
   display: flex;
   align-items: center;

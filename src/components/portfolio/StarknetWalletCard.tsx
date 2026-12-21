@@ -11,6 +11,7 @@ import { lastStarknetWalletName } from '../../lib/externalStarknetWallet';
 import { useQuantumStatus } from '../../hooks/useQuantumStatus';
 import { CopyButton } from '../CopyButton';
 import { QuantumBadge } from '../QuantumBadge';
+import { ShieldedBalanceSection } from './ShieldedBalanceSection';
 import { QrCode } from '../QrCode';
 import { Tabs } from '../Tabs';
 import { TokenLogo } from '../TokenLogo';
@@ -784,6 +785,8 @@ export function StarknetWalletCard({
           );
         })}
       </div>
+
+      <ShieldedBalanceSection wallet={wallet} address={address} publicBalances={balances} priceOf={priceOf} />
 
       {address && <PrivateKey />}
 
