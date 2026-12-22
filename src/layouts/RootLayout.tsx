@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { BottomNav } from '../components/BottomNav';
 import { ConnectButton } from '../components/ConnectButton';
 import { SupportModal } from '../components/SupportModal';
+import { TermsModal } from '../components/TermsModal';
 import { Toaster } from '../components/Toaster';
 import { useMarkets } from '../markets/context';
 
@@ -41,6 +42,12 @@ function Footer({ onSupport }: { onSupport: () => void }) {
         </Link>
         <Link to="/docs" className="t-b3 muted">
           Docs
+        </Link>
+        <Link to="/terms" className="t-b3 muted">
+          Terms
+        </Link>
+        <Link to="/privacy" className="t-b3 muted">
+          Privacy
         </Link>
         <button type="button" className="t-b3 muted footer-support" onClick={onSupport}>
           Support
@@ -120,6 +127,7 @@ export function RootLayout() {
       <Footer onSupport={openSupport} />
       <BottomNav />
       <SupportModal open={supportOpen} onClose={closeSupport} />
+      <TermsModal />
       <Toaster />
     </div>
   );
