@@ -5,7 +5,7 @@ import { toast } from '../Toaster';
 import type { OpenOrder, Position } from '../../hooks/useAccount';
 import type { Market } from '../../markets/context';
 import type { AccessToken } from '../../services/api';
-import { cancelOrders, closePosition, placePositionTpsl, reversePosition } from '../../services/exchange';
+import { cancelOrders, closePosition, placePositionTpLadder, reversePosition, type TpLadderRung } from '../../services/exchange';
 import { formatPercent, formatPrice, formatSize, formatUsd, num } from '../../lib/format';
 import { positionTpsl, triggerPrice } from './positionTpsl';
 
@@ -57,8 +57,19 @@ export function ManagePositionModal({
   const sideLabel = isLong ? 'Long' : 'Short';
 
   const existing = positionTpsl(openOrders, position.coin);
-  const [tpPx, setTpPx] = useState(() => priceInput(existing.tp));
+  const existingTpsNearestFirst = isLong ? existing.tps : [...existing.tps].reverse();
+  const pctOfOrder = (order: OpenOrder | null) =>
+    order && absSize ? Math.round((num(order.sz) / absSize) * 100) : 0;
+  const existingTp1Pct = pctOfOrder(existingTpsNearestFirst[0] ?? null);
+  const existingTp2Pct = pctOfOrder(existingTpsNearestFirst[1] ?? null);
+  const [tp1Px, setTp1Px] = useState(() => priceInput(existingTpsNearestFirst[0] ?? null));
+  const [tp1Pct, setTp1Pct] = useState(() => (existingTp1Pct ? String(existingTp1Pct) : '50'));
+  const [tp2Px, setTp2Px] = useState(() => priceInput(existingTpsNearestFirst[1] ?? null));
+  const [tp2Pct, setTp2Pct] = useState(() => (existingTp2Pct ? String(existingTp2Pct) : ''));
   const [slPx, setSlPx] = useState(() => priceInput(existing.sl));
+  const [slPct, setSlPct] = useState(() =>
+    existing.sl ? String(pctOfOrder(existing.sl)) : String(Math.max(100 - existingTp1Pct - existingTp2Pct, 0) || 50),
+  );
   const [pct, setPct] = useState<(typeof CLOSE_STEPS)[number]>(100);
 
   const run = async (task: () => Promise<void>) => {
@@ -91,42 +102,78 @@ export function ManagePositionModal({
     });
   };
 
-  // ---- TP / SL ----
+  // ---- TP / SL ladder ----
   const pnlAt = (px: number) => (px - position.entryPx) * position.size;
   const roeAt = (px: number) => (position.marginUsed ? (pnlAt(px) / position.marginUsed) * 100 : 0);
-  const tp = num(tpPx);
+  const tp1 = num(tp1Px);
+  const tp2 = num(tp2Px);
   const sl = num(slPx);
-  const tpError = tp && (isLong ? tp <= mark : tp >= mark) ? `Take profit must be ${isLong ? 'above' : 'below'} mark price` : null;
-  const slError = sl && (isLong ? sl >= mark : sl <= mark) ? `Stop loss must be ${isLong ? 'below' : 'above'} mark price` : null;
+  const p1 = num(tp1Pct);
+  const p2 = num(tp2Pct);
+  const pSl = num(slPct);
+  const tpPctTotal = (tp1 ? p1 : 0) + (tp2 ? p2 : 0);
+  const remainingPct = Math.max(100 - tpPctTotal, 0);
+  const riskAtSl = sl ? Math.abs(position.entryPx - sl) : 0;
+  const rAt = (px: number) => (px && riskAtSl ? Math.abs(px - position.entryPx) / riskAtSl : 0);
+
+  const rungErrors: string[] = [];
+  const checkTp = (px: number, pctValue: number, label: string, pxEntered: string) => {
+    if (!pxEntered.trim()) return;
+    if (!px) rungErrors.push(`${label}: enter a valid price.`);
+    else if (isLong ? px <= mark : px >= mark) rungErrors.push(`${label} must be ${isLong ? 'above' : 'below'} mark price.`);
+    if (!pctValue || pctValue <= 0 || pctValue > 100) rungErrors.push(`${label}: enter a % between 1 and 100.`);
+    else if (pctValue < 100 && (absSize * pctValue * mark) / 100 < MIN_PARTIAL_NOTIONAL)
+      rungErrors.push(`${label} is worth less than $${MIN_PARTIAL_NOTIONAL} — increase its %.`);
+  };
+  checkTp(tp1, p1, 'TP1', tp1Px);
+  checkTp(tp2, p2, 'TP2', tp2Px);
+  if (tp1 && tp2 && (isLong ? tp2 <= tp1 : tp2 >= tp1)) rungErrors.push('TP2 must be further from entry than TP1.');
+  if (tpPctTotal > 100) rungErrors.push(`Take-profits add up to ${tpPctTotal}% — cap is 100%.`);
+  if (slPx.trim()) {
+    if (!sl) rungErrors.push('Stop loss: enter a valid price.');
+    else if (isLong ? sl >= mark : sl <= mark) rungErrors.push(`Stop loss must be ${isLong ? 'below' : 'above'} mark price.`);
+    if (!pSl || pSl <= 0 || pSl > 100) rungErrors.push('Stop loss: enter a % between 1 and 100.');
+    else if (pSl > remainingPct) rungErrors.push(`Stop loss can cover at most ${remainingPct}% — what is left after your TPs.`);
+    else if (pSl < 100 && (absSize * pSl * mark) / 100 < MIN_PARTIAL_NOTIONAL)
+      rungErrors.push(`Stop loss is worth less than $${MIN_PARTIAL_NOTIONAL} — increase its %.`);
+  }
   const slPastLiq = Boolean(
     sl && position.liquidationPx && (isLong ? sl <= position.liquidationPx : sl >= position.liquidationPx),
   );
-  const tpChanged = tp !== triggerPrice(existing.tp);
-  const slChanged = sl !== triggerPrice(existing.sl);
-  const canSaveTpsl = (tpChanged || slChanged) && !tpError && !slError;
+
+  const ladderRungs = (): { tps: TpLadderRung[]; slRung: TpLadderRung | undefined } => ({
+    tps: [
+      ...(tp1 ? [{ px: tp1, pct: p1 }] : []),
+      ...(tp2 ? [{ px: tp2, pct: p2 }] : []),
+    ],
+    slRung: sl ? { px: sl, pct: pSl || remainingPct } : undefined,
+  });
+  const ladderSignature = (tps: TpLadderRung[], slRung: TpLadderRung | undefined) =>
+    JSON.stringify({ tps, sl: slRung ?? null });
+  const { tps: draftTps, slRung: draftSl } = ladderRungs();
+  const existingSignature = ladderSignature(
+    existingTpsNearestFirst.map((order) => ({ px: triggerPrice(order), pct: pctOfOrder(order) })),
+    existing.sl ? { px: triggerPrice(existing.sl), pct: pctOfOrder(existing.sl) } : undefined,
+  );
+  const ladderChanged = ladderSignature(draftTps, draftSl) !== existingSignature;
+  const canSaveTpsl = ladderChanged && (draftTps.length > 0 || draftSl) && !rungErrors.length;
+
+  const allTpslOids = [...existing.tps, existing.sl].filter((order): order is OpenOrder => Boolean(order)).map((o) => o.oid);
 
   const saveTpsl = () =>
     void run(async () => {
-      // Place replacements first so the position is never left unprotected, then cancel the old ones.
-      await placePositionTpsl(
-        market,
-        position.size,
-        { takeProfitPx: tpChanged && tp ? tp : undefined, stopLossPx: slChanged && sl ? sl : undefined },
-        accessToken,
-      );
-      const stale = [tpChanged ? existing.tp : null, slChanged ? existing.sl : null]
-        .filter((order): order is OpenOrder => Boolean(order))
-        .map((order) => order.oid);
-      await cancelOrders(market.index, stale, accessToken);
-      toast('success', `Updated TP/SL for ${position.coin}`);
+      // Place the new ladder first so the position is never left unprotected,
+      // then cancel every pre-existing TP/SL trigger it replaces.
+      await placePositionTpLadder(market, position.size, draftTps, draftSl, accessToken);
+      if (allTpslOids.length) await cancelOrders(market.index, allTpslOids, accessToken);
+      toast('success', `Updated TP/SL ladder for ${position.coin}`);
       onChanged();
       onClose();
     });
 
   const removeTpsl = () =>
     void run(async () => {
-      const oids = [existing.tp, existing.sl].filter((order): order is OpenOrder => Boolean(order)).map((o) => o.oid);
-      await cancelOrders(market.index, oids, accessToken);
+      await cancelOrders(market.index, allTpslOids, accessToken);
       toast('success', `Removed TP/SL for ${position.coin}`);
       onChanged();
       onClose();
@@ -138,7 +185,7 @@ export function ManagePositionModal({
     void run(async () => {
       await reversePosition(market, position.size, accessToken);
       // Old TP/SL triggers protect the side that no longer exists.
-      const oids = [existing.tp, existing.sl].filter((order): order is OpenOrder => Boolean(order)).map((o) => o.oid);
+      const oids = allTpslOids;
       if (oids.length) {
         try {
           await cancelOrders(market.index, oids, accessToken);
@@ -227,47 +274,95 @@ export function ManagePositionModal({
 
           {tab === 'tpsl' && (
             <div className="manage-pane">
-              <label className="field">
-                <span className="field-label">Take profit</span>
-                <input
-                  inputMode="decimal"
-                  placeholder={isLong ? `> ${formatPrice(mark)}` : `< ${formatPrice(mark)}`}
-                  value={tpPx}
-                  onChange={(event) => setTpPx(event.target.value)}
-                />
-              </label>
-              {tp > 0 && !tpError && (
+              <div className="ladder-rung">
+                <span className="ladder-rung-label up">TP1</span>
+                <label className="field ladder-field">
+                  <span className="field-label">Price</span>
+                  <input
+                    inputMode="decimal"
+                    placeholder={isLong ? `> ${formatPrice(mark)}` : `< ${formatPrice(mark)}`}
+                    value={tp1Px}
+                    onChange={(event) => setTp1Px(event.target.value)}
+                  />
+                </label>
+                <label className="field ladder-field ladder-pct">
+                  <span className="field-label">Close</span>
+                  <input inputMode="decimal" placeholder="50" value={tp1Pct} onChange={(event) => setTp1Pct(event.target.value)} />
+                  <span className="muted">%</span>
+                </label>
+              </div>
+              {tp1 > 0 && (
                 <p className="manage-note">
-                  Est. PnL <span className="up">{formatUsd(pnlAt(tp))}</span> ({formatPercent(roeAt(tp))})
+                  TP1 slice PnL <span className="up">{formatUsd((pnlAt(tp1) * (p1 || 0)) / 100)}</span> ({formatPercent(roeAt(tp1))})
+                  {rAt(tp1) > 0 ? ` · ${rAt(tp1).toFixed(2)}R` : ''}
                 </p>
               )}
-              {tpError && <p className="manage-note down">{tpError}</p>}
 
-              <label className="field">
-                <span className="field-label">Stop loss</span>
-                <input
-                  inputMode="decimal"
-                  placeholder={isLong ? `< ${formatPrice(mark)}` : `> ${formatPrice(mark)}`}
-                  value={slPx}
-                  onChange={(event) => setSlPx(event.target.value)}
-                />
-              </label>
-              {sl > 0 && !slError && (
+              <div className="ladder-rung">
+                <span className="ladder-rung-label up">TP2</span>
+                <label className="field ladder-field">
+                  <span className="field-label">Price</span>
+                  <input
+                    inputMode="decimal"
+                    placeholder="Optional — further out"
+                    value={tp2Px}
+                    onChange={(event) => setTp2Px(event.target.value)}
+                  />
+                </label>
+                <label className="field ladder-field ladder-pct">
+                  <span className="field-label">Close</span>
+                  <input inputMode="decimal" placeholder="25" value={tp2Pct} onChange={(event) => setTp2Pct(event.target.value)} />
+                  <span className="muted">%</span>
+                </label>
+              </div>
+              {tp2 > 0 && (
                 <p className="manage-note">
-                  Est. PnL <span className="down">{formatUsd(pnlAt(sl))}</span> ({formatPercent(roeAt(sl))})
+                  TP2 slice PnL <span className="up">{formatUsd((pnlAt(tp2) * (p2 || 0)) / 100)}</span> ({formatPercent(roeAt(tp2))})
+                  {rAt(tp2) > 0 ? ` · ${rAt(tp2).toFixed(2)}R` : ''}
                 </p>
               )}
-              {slError && <p className="manage-note down">{slError}</p>}
-              {!slError && slPastLiq && (
+
+              <div className="ladder-rung">
+                <span className="ladder-rung-label down">SL</span>
+                <label className="field ladder-field">
+                  <span className="field-label">Price</span>
+                  <input
+                    inputMode="decimal"
+                    placeholder={isLong ? `< ${formatPrice(mark)}` : `> ${formatPrice(mark)}`}
+                    value={slPx}
+                    onChange={(event) => setSlPx(event.target.value)}
+                  />
+                </label>
+                <label className="field ladder-field ladder-pct">
+                  <span className="field-label">Close</span>
+                  <input inputMode="decimal" placeholder={String(remainingPct)} value={slPct} onChange={(event) => setSlPct(event.target.value)} />
+                  <span className="muted">%</span>
+                </label>
+              </div>
+              {sl > 0 && (
+                <p className="manage-note">
+                  SL slice PnL <span className="down">{formatUsd((pnlAt(sl) * (pSl || 0)) / 100)}</span> ({formatPercent(roeAt(sl))})
+                </p>
+              )}
+              {slPastLiq && (
                 <p className="manage-note down">Stop loss is past liquidation ({formatPrice(position.liquidationPx)}).</p>
               )}
+              {rungErrors.map((error) => (
+                <p key={error} className="manage-note down">
+                  {error}
+                </p>
+              ))}
 
-              <p className="manage-note muted">Triggers close the whole position at market when hit.</p>
+              <p className="manage-note muted">
+                Each rung closes only its share at market when hit. TPs + SL cover{' '}
+                {Math.min(tpPctTotal + (sl ? pSl : 0), 100)}% — the rest stays open until you close it.
+                Saving replaces any existing TP/SL triggers.
+              </p>
               <div className="manage-actions">
                 <button className="btn-place" disabled={busy || !canSaveTpsl} onClick={saveTpsl}>
-                  {busy ? 'Saving…' : 'Save TP/SL'}
+                  {busy ? 'Saving…' : 'Save TP/SL ladder'}
                 </button>
-                {(existing.tp || existing.sl) && (
+                {(existing.tps.length > 0 || existing.sl) && (
                   <button className="row-btn" disabled={busy} onClick={removeTpsl}>
                     Remove all
                   </button>

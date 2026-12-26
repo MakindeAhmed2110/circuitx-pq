@@ -88,18 +88,18 @@ export async function getAvnuQuote(params: {
   };
 }
 
-export async function executeAvnuSwap(params: {
-  wallet: WalletInterface;
+export async function buildAvnuSwapCalls(params: {
   quoteId: string;
-  gas: GasPlan;
-}): Promise<{ txHash: string; explorerUrl: string }> {
+  takerAddress: string;
+  slippage?: number;
+}): Promise<Call[]> {
   const response = await fetch(`${AVNU_SWAP}/build`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       quoteId: params.quoteId,
-      takerAddress: params.wallet.address,
-      slippage: SLIPPAGE,
+      takerAddress: params.takerAddress,
+      slippage: params.slippage ?? SLIPPAGE,
       includeApprove: true,
     }),
   });
@@ -111,6 +111,18 @@ export async function executeAvnuSwap(params: {
     calldata: call.calldata,
   }));
   if (!calls.length) throw new Error('AVNU returned no calls');
+  return calls;
+}
+
+export async function executeAvnuSwap(params: {
+  wallet: WalletInterface;
+  quoteId: string;
+  gas: GasPlan;
+}): Promise<{ txHash: string; explorerUrl: string }> {
+  const calls = await buildAvnuSwapCalls({
+    quoteId: params.quoteId,
+    takerAddress: params.wallet.address,
+  });
 
   await prepareAccount(params.wallet, params.gas);
   const tx = await params.wallet.execute(calls, { feeMode: params.gas.feeMode });

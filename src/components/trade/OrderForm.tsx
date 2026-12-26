@@ -134,6 +134,8 @@ export function OrderForm({
   const [tpsl, setTpsl] = useState(false);
   const [tpPx, setTpPx] = useState('');
   const [slPx, setSlPx] = useState('');
+  const [tpMovePct, setTpMovePct] = useState('');
+  const [slMovePct, setSlMovePct] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const applied = useRef(new Map<string, string>());
 
@@ -176,6 +178,28 @@ export function OrderForm({
     const sl = num(slPx);
     return sl && refPrice ? ((refPrice - sl) / refPrice) * 100 * leverage * (isLong ? 1 : -1) : 0;
   }, [slPx, refPrice, leverage, isLong]);
+  const rewardRisk = tpGain > 0 && slLoss > 0 ? tpGain / slLoss : 0;
+
+  const setTpByMovePct = (value: string) => {
+    setTpMovePct(value);
+    const move = num(value);
+    if (!move || !refPrice) {
+      if (!value) setTpPx('');
+      return;
+    }
+    const px = refPrice * (1 + ((isLong ? 1 : -1) * move) / 100);
+    setTpPx(String(Number(px.toPrecision(8))));
+  };
+  const setSlByMovePct = (value: string) => {
+    setSlMovePct(value);
+    const move = num(value);
+    if (!move || !refPrice) {
+      if (!value) setSlPx('');
+      return;
+    }
+    const px = refPrice * (1 - ((isLong ? 1 : -1) * move) / 100);
+    setSlPx(String(Number(px.toPrecision(8))));
+  };
 
   const setFromPercent = (percent: number) => {
     const usd = (maxNotional * percent) / 100;
@@ -422,15 +446,25 @@ export function OrderForm({
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.3, ease: EASE }}
           >
-            <Field label="TP price" value={tpPx} onChange={setTpPx} />
+            <Field label="TP price" value={tpPx} onChange={(value) => { setTpPx(value); setTpMovePct(''); }} />
             <div className="tpsl-readout">
               <span className="t-b3 muted">Gain</span>
               <span className={`t-h4 ${tpGain >= 0 ? 'up' : 'down'}`}>{tpGain ? `${tpGain.toFixed(1)}%` : '-'}</span>
             </div>
-            <Field label="SL price" value={slPx} onChange={setSlPx} />
+            <Field label="SL price" value={slPx} onChange={(value) => { setSlPx(value); setSlMovePct(''); }} />
             <div className="tpsl-readout">
               <span className="t-b3 muted">Loss</span>
               <span className="t-h4 down">{slLoss ? `${slLoss.toFixed(1)}%` : '-'}</span>
+            </div>
+            <Field label="TP move %" value={tpMovePct} onChange={setTpByMovePct} />
+            <div className="tpsl-readout">
+              <span className="t-b3 muted">R : R</span>
+              <span className="t-h4">{rewardRisk ? `${rewardRisk.toFixed(2)}R` : '-'}</span>
+            </div>
+            <Field label="SL move %" value={slMovePct} onChange={setSlByMovePct} />
+            <div className="tpsl-readout">
+              <span className="t-b3 muted">Scale out</span>
+              <span className="t-b3 muted">After open → Manage</span>
             </div>
           </motion.div>
         )}

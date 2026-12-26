@@ -1267,9 +1267,54 @@ p {
   white-space: nowrap;
 }
 
+.chart-inds {
+  position: absolute;
+  z-index: 2;
+  top: 36px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.chart-ind {
+  pointer-events: auto;
+  padding: 2px 7px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(238, 238, 238, 0.55);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: color 0.15s var(--ease), box-shadow 0.15s var(--ease), background 0.15s var(--ease);
+}
+
+.chart-ind:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.chart-ind.active {
+  color: var(--aqua);
+  background: rgba(19, 221, 197, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(19, 221, 197, 0.55);
+}
+
+.chart-ind-sep {
+  width: 1px;
+  height: 12px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
 .chart-canvas {
   position: absolute;
-  top: 40px;
+  top: 64px;
   right: 0;
   bottom: 31px;
   left: 0;
@@ -1277,7 +1322,7 @@ p {
 
 .chart-status {
   position: absolute;
-  top: 40px;
+  top: 64px;
   right: 0;
   bottom: 31px;
   left: 0;
@@ -3886,6 +3931,10 @@ p {
     display: none;
   }
 
+  .chart-inds {
+    top: 34px;
+  }
+
   .summary-grid {
     grid-template-columns: 1fr 1fr;
   }
@@ -4614,6 +4663,27 @@ p {
 
 .manage-actions .btn-place {
   flex: 1;
+}
+
+.ladder-rung {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 104px;
+  align-items: center;
+  gap: 8px;
+}
+
+.ladder-rung-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ladder-field {
+  min-width: 0;
+}
+
+.ladder-pct input {
+  text-align: right;
 }
 
 .pnl-share-modal {

@@ -166,6 +166,57 @@ export async function placePositionTpsl(
   if (error) throw new Error(error);
 }
 
+export interface TpLadderRung {
+  px: number;
+  /** Share of the position this rung closes, 0–100. Rungs are disjoint slices. */
+  pct: number;
+}
+
+/**
+ * Partial TP/SL ladder for an open position: up to 2 take-profit rungs plus one
+ * stop-loss rung (the server caps orders at 3 per call), each reduce-only and
+ * sized to its % slice of the position.
+ */
+export async function placePositionTpLadder(
+  market: Market,
+  positionSize: number,
+  tpRungs: TpLadderRung[],
+  stopLoss: TpLadderRung | undefined,
+  accessToken: AccessToken,
+) {
+  const absSize = Math.abs(positionSize);
+  const isLong = positionSize > 0;
+  const entries: Array<{ size: number; px: number; kind: 'tp' | 'sl' }> = [];
+  for (const rung of tpRungs) {
+    entries.push({ size: (absSize * rung.pct) / 100, px: rung.px, kind: 'tp' });
+  }
+  if (stopLoss) entries.push({ size: (absSize * stopLoss.pct) / 100, px: stopLoss.px, kind: 'sl' });
+
+  // Round each slice down, then trim the last slice if rounding pushed the
+  // total a hair past the position size.
+  const sized = entries.map((entry) => ({ ...entry, sizeStr: roundSize(entry.size, market.szDecimals) }));
+  const totalCoins = Number(roundSize(absSize, market.szDecimals));
+  let sum = sized.reduce((acc, entry) => acc + Number(entry.sizeStr), 0);
+  if (sum > totalCoins && sized.length) {
+    const last = sized[sized.length - 1];
+    last.sizeStr = roundSize(Math.max(Number(last.sizeStr) - (sum - totalCoins), 0), market.szDecimals);
+    sum = sized.reduce((acc, entry) => acc + Number(entry.sizeStr), 0);
+  }
+  const orders = sized
+    .filter((entry) => Number(entry.sizeStr) > 0)
+    .map((entry) => protectiveOrder(market, isLong, entry.sizeStr, entry.px, entry.kind));
+  if (!orders.length) throw new Error('No valid TP/SL rungs to place');
+  if (orders.length > 3) throw new Error('TP/SL ladder is limited to 2 take-profits plus a stop loss');
+
+  const response = await callApi<OrderResponse>(
+    '/api/hl/exchange',
+    { type: 'order', params: { orders, grouping: 'na' } },
+    accessToken,
+  );
+  const error = firstError(response);
+  if (error) throw new Error(error);
+}
+
 /** Flip a position to the other side at the same size with one market order. */
 export async function reversePosition(market: Market, positionSize: number, accessToken: AccessToken) {
   return placeOrder(

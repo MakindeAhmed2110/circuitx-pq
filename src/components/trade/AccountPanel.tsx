@@ -243,7 +243,10 @@ export function AccountPanel({ spot }: { spot?: SpotMarket }) {
                       onClick={() => setManage({ coin: p.coin, tab: 'tpsl' })}
                       aria-label={`Edit TP/SL for ${p.coin}`}
                     >
-                      <span className={tpsl.tp ? 'up' : 'muted'}>{tpsl.tp ? formatPrice(triggerPrice(tpsl.tp)) : '-'}</span>
+                      <span className={tpsl.tp ? 'up' : 'muted'}>
+                        {tpsl.tp ? formatPrice(triggerPrice(tpsl.tp)) : '-'}
+                        {tpsl.tps.length > 1 ? ` ×${tpsl.tps.length}` : ''}
+                      </span>
                       <span className="muted"> / </span>
                       <span className={tpsl.sl ? 'down' : 'muted'}>{tpsl.sl ? formatPrice(triggerPrice(tpsl.sl)) : '-'}</span>
                       <span className="tpsl-edit" aria-hidden>

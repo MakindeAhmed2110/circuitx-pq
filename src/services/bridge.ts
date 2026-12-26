@@ -1,5 +1,6 @@
-import { Amount, mainnetTokens, type Call, type Token, type WalletInterface } from 'starkzap';
+import { mainnetTokens, type Call, type Token, type WalletInterface } from 'starkzap';
 import { callApi, type AccessToken } from './api';
+import { AVNU_SLIPPAGE, buildAvnuSwapCalls, getAvnuQuote } from './avnuSwap';
 import { prepareAccount, type GasPlan } from '../lib/starknetFees';
 
 export type DepositAsset = 'USDC' | 'STRK';
@@ -8,9 +9,6 @@ export const STARKNET_TOKENS: Record<DepositAsset, Token> = {
   USDC: mainnetTokens.USDC,
   STRK: mainnetTokens.STRK,
 };
-
-const SWAP_SLIPPAGE_BPS = 100n;
-const SWAP_PROVIDER = 'ekubo';
 
 export interface BridgeLimits {
   min_amount: number;
@@ -101,17 +99,15 @@ export function solanaPayUrl(deposit: SolanaDepositInstructions): string {
 }
 
 async function quoteStrkToUsdc(wallet: WalletInterface, amount: string) {
-  const prepared = await wallet.prepareSwap({
-    tokenIn: STARKNET_TOKENS.STRK,
-    tokenOut: STARKNET_TOKENS.USDC,
-    amountIn: Amount.parse(amount, STARKNET_TOKENS.STRK),
-    slippageBps: SWAP_SLIPPAGE_BPS,
-    provider: SWAP_PROVIDER,
+  const quote = await getAvnuQuote({
+    sell: 'STRK',
+    buy: 'USDC',
+    sellAmount: amount,
+    takerAddress: wallet.address,
   });
-  const quoted = Amount.fromRaw(prepared.quote.amountOutBase, STARKNET_TOKENS.USDC);
   // Bridge the slippage floor so the deposit transfer never exceeds what the swap delivers.
-  const floor = (prepared.quote.amountOutBase * (10_000n - SWAP_SLIPPAGE_BPS)) / 10_000n;
-  return { prepared, quoted: Number(quoted.toUnit()), floor: Number(Amount.fromRaw(floor, STARKNET_TOKENS.USDC).toUnit()) };
+  const floor = quote.buyOut * (1 - AVNU_SLIPPAGE);
+  return { quoteId: quote.quoteId, quoted: quote.buyOut, floor };
 }
 
 function eta(value?: string): string | null {
@@ -149,7 +145,12 @@ export async function deposit(
   let usdc = Number(amount);
   if (asset === 'STRK') {
     const swap = await quoteStrkToUsdc(wallet, amount);
-    calls.push(...swap.prepared.calls);
+    const swapCalls = await buildAvnuSwapCalls({
+      quoteId: swap.quoteId,
+      takerAddress: wallet.address,
+      slippage: AVNU_SLIPPAGE,
+    });
+    calls.push(...swapCalls);
     usdc = swap.floor;
   }
 

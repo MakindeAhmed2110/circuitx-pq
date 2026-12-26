@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CandlestickSeries,
   ColorType,
@@ -17,8 +17,67 @@ import { useCandles, type Candle, type CandleInterval } from '../../hooks/useMar
 import { useStrkCandles } from '../../hooks/useAvnuMarketData';
 import { MAX_PRICE_DECIMALS, coinSymbol } from '../../lib/hyperliquid';
 import { formatPercent, formatPrice } from '../../lib/format';
+import { bollinger, ema, macd, rsi, vwap, type HistPoint, type LinePoint } from '../../lib/indicators';
 
 type ChartKind = 'candles' | 'line';
+
+type OverlayId = 'ema20' | 'ema50' | 'ema200' | 'vwap' | 'bb';
+type PaneId = 'rsi' | 'macd';
+
+const OVERLAYS: Array<{ id: OverlayId; label: string; color: string }> = [
+  { id: 'ema20', label: 'EMA 20', color: '#13ddc5' },
+  { id: 'ema50', label: 'EMA 50', color: '#b8bcf9' },
+  { id: 'ema200', label: 'EMA 200', color: '#f5c542' },
+  { id: 'vwap', label: 'VWAP', color: '#ffffff' },
+  { id: 'bb', label: 'BB', color: 'rgba(255,255,255,0.55)' },
+];
+const PANES: Array<{ id: PaneId; label: string }> = [
+  { id: 'rsi', label: 'RSI' },
+  { id: 'macd', label: 'MACD' },
+];
+
+const IND_KEY = 'circuitx.chart.indicators';
+
+interface IndicatorState {
+  overlays: Record<OverlayId, boolean>;
+  panes: Record<PaneId, boolean>;
+}
+
+const DEFAULT_INDS: IndicatorState = {
+  overlays: { ema20: true, ema50: true, ema200: false, vwap: false, bb: false },
+  panes: { rsi: false, macd: false },
+};
+
+function loadIndicators(): IndicatorState {
+  try {
+    const raw = window.localStorage.getItem(IND_KEY);
+    if (!raw) return DEFAULT_INDS;
+    const parsed = JSON.parse(raw) as Partial<IndicatorState>;
+    return {
+      overlays: { ...DEFAULT_INDS.overlays, ...parsed.overlays },
+      panes: { ...DEFAULT_INDS.panes, ...parsed.panes },
+    };
+  } catch {
+    return DEFAULT_INDS;
+  }
+}
+
+function toLinePoints(points: LinePoint[]) {
+  return points.map((p) => ({ time: p.time as UTCTimestamp, value: p.value }));
+}
+
+function toHist(points: HistPoint[]) {
+  return points.map((p) => ({ time: p.time as UTCTimestamp, value: p.value, color: p.color }));
+}
+
+function mergeBars(history: Candle[] | null | undefined, latest: Candle | null | undefined): Candle[] {
+  if (!history?.length) return latest ? [latest] : [];
+  if (!latest) return history;
+  const last = history[history.length - 1];
+  if (last.time === latest.time) return [...history.slice(0, -1), latest];
+  if (latest.time > last.time) return [...history, latest];
+  return history;
+}
 
 const INTERVALS: CandleInterval[] = ['1m', '5m', '15m', '1h', '4h', '1d'];
 const UP = '#26a69a';
@@ -109,6 +168,7 @@ export function PriceChart({
   const [interval, setTimeframe] = useState<CandleInterval>('15m');
   const [kind, setKind] = useState<ChartKind>('candles');
   const [hovered, setHovered] = useState<Candle | null>(null);
+  const [inds, setInds] = useState<IndicatorState>(() => (typeof window === 'undefined' ? DEFAULT_INDS : loadIndicators()));
   const hl = useCandles(feed === 'hyperliquid' ? coin : '', interval);
   const cmc = useStrkCandles(interval, feed === 'cmc', spotSymbol ?? 'STRK');
   const history = feed === 'cmc' ? cmc.history : hl.history;
@@ -119,8 +179,18 @@ export function PriceChart({
   const candles = useRef<ISeriesApi<'Candlestick'> | null>(null);
   const line = useRef<ISeriesApi<'Line'> | null>(null);
   const volume = useRef<ISeriesApi<'Histogram'> | null>(null);
+  const overlaySeries = useRef<Partial<Record<OverlayId | 'bbMid' | 'bbLower', ISeriesApi<'Line'>>>>({});
+  const rsiSeries = useRef<ISeriesApi<'Line'> | null>(null);
+  const macdLine = useRef<ISeriesApi<'Line'> | null>(null);
+  const macdSignal = useRef<ISeriesApi<'Line'> | null>(null);
+  const macdHist = useRef<ISeriesApi<'Histogram'> | null>(null);
   const byTime = useRef(new Map<number, Candle>());
   const clock = useUtcClock();
+  const bars = useMemo(() => mergeBars(history, latest), [history, latest]);
+
+  useEffect(() => {
+    window.localStorage.setItem(IND_KEY, JSON.stringify(inds));
+  }, [inds]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -173,6 +243,21 @@ export function PriceChart({
       priceLineVisible: false,
     });
     volume.current.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+    const overlayOpts = {
+      priceLineVisible: false,
+      lastValueVisible: false,
+      crosshairMarkerVisible: false,
+      lineWidth: 1 as const,
+    };
+    overlaySeries.current = {
+      ema20: instance.addSeries(LineSeries, { ...overlayOpts, color: '#13ddc5', visible: false }),
+      ema50: instance.addSeries(LineSeries, { ...overlayOpts, color: '#b8bcf9', visible: false }),
+      ema200: instance.addSeries(LineSeries, { ...overlayOpts, color: '#f5c542', visible: false }),
+      vwap: instance.addSeries(LineSeries, { ...overlayOpts, color: '#ffffff', lineStyle: LineStyle.Dashed, visible: false }),
+      bb: instance.addSeries(LineSeries, { ...overlayOpts, color: 'rgba(184,188,249,0.7)', visible: false }),
+      bbMid: instance.addSeries(LineSeries, { ...overlayOpts, color: 'rgba(255,255,255,0.35)', visible: false }),
+      bbLower: instance.addSeries(LineSeries, { ...overlayOpts, color: 'rgba(184,188,249,0.7)', visible: false }),
+    };
     instance.subscribeCrosshairMove((param) => {
       setHovered(param.time != null ? (byTime.current.get(Number(param.time)) ?? null) : null);
     });
@@ -180,6 +265,11 @@ export function PriceChart({
     return () => {
       instance.remove();
       chart.current = null;
+      overlaySeries.current = {};
+      rsiSeries.current = null;
+      macdLine.current = null;
+      macdSignal.current = null;
+      macdHist.current = null;
     };
   }, []);
 
@@ -222,6 +312,86 @@ export function PriceChart({
     }
   }, [latest, history]);
 
+  useEffect(() => {
+    const series = overlaySeries.current;
+    series.ema20?.applyOptions({ visible: inds.overlays.ema20 });
+    series.ema50?.applyOptions({ visible: inds.overlays.ema50 });
+    series.ema200?.applyOptions({ visible: inds.overlays.ema200 });
+    series.vwap?.applyOptions({ visible: inds.overlays.vwap });
+    series.bb?.applyOptions({ visible: inds.overlays.bb });
+    series.bbMid?.applyOptions({ visible: inds.overlays.bb });
+    series.bbLower?.applyOptions({ visible: inds.overlays.bb });
+  }, [inds.overlays]);
+
+  useEffect(() => {
+    if (!bars.length) return;
+    overlaySeries.current.ema20?.setData(toLinePoints(ema(bars, 20)));
+    overlaySeries.current.ema50?.setData(toLinePoints(ema(bars, 50)));
+    overlaySeries.current.ema200?.setData(toLinePoints(ema(bars, 200)));
+    overlaySeries.current.vwap?.setData(toLinePoints(vwap(bars)));
+    const bb = bollinger(bars, 20, 2);
+    overlaySeries.current.bb?.setData(toLinePoints(bb.upper));
+    overlaySeries.current.bbMid?.setData(toLinePoints(bb.mid));
+    overlaySeries.current.bbLower?.setData(toLinePoints(bb.lower));
+  }, [bars]);
+
+  useEffect(() => {
+    const instance = chart.current;
+    if (!instance) return;
+    while (instance.panes().length > 1) instance.removePane(instance.panes().length - 1);
+    rsiSeries.current = null;
+    macdLine.current = null;
+    macdSignal.current = null;
+    macdHist.current = null;
+
+    if (inds.panes.rsi) {
+      instance.addPane();
+      const paneIndex = instance.panes().length - 1;
+      instance.panes()[paneIndex].setStretchFactor(0.22);
+      rsiSeries.current = instance.addSeries(
+        LineSeries,
+        { color: '#13ddc5', lineWidth: 1, priceLineVisible: false, lastValueVisible: true, title: 'RSI' },
+        paneIndex,
+      );
+      rsiSeries.current.createPriceLine({ price: 70, color: 'rgba(246,60,107,0.55)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '70' });
+      rsiSeries.current.createPriceLine({ price: 30, color: 'rgba(16,237,191,0.55)', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '30' });
+      instance.priceScale('right', paneIndex).applyOptions({ scaleMargins: { top: 0.12, bottom: 0.12 } });
+    }
+    if (inds.panes.macd) {
+      instance.addPane();
+      const paneIndex = instance.panes().length - 1;
+      instance.panes()[paneIndex].setStretchFactor(0.22);
+      macdHist.current = instance.addSeries(
+        HistogramSeries,
+        { priceLineVisible: false, lastValueVisible: false, priceFormat: { type: 'price', precision: 4, minMove: 0.0001 } },
+        paneIndex,
+      );
+      macdLine.current = instance.addSeries(
+        LineSeries,
+        { color: '#13ddc5', lineWidth: 1, priceLineVisible: false, lastValueVisible: true, title: 'MACD' },
+        paneIndex,
+      );
+      macdSignal.current = instance.addSeries(
+        LineSeries,
+        { color: '#b8bcf9', lineWidth: 1, priceLineVisible: false, lastValueVisible: false },
+        paneIndex,
+      );
+    }
+    const main = instance.panes()[0];
+    if (main) main.setStretchFactor(inds.panes.rsi || inds.panes.macd ? 0.72 : 1);
+  }, [inds.panes.rsi, inds.panes.macd]);
+
+  useEffect(() => {
+    if (!bars.length) return;
+    if (rsiSeries.current && inds.panes.rsi) rsiSeries.current.setData(toLinePoints(rsi(bars, 14)));
+    if (inds.panes.macd) {
+      const m = macd(bars);
+      macdLine.current?.setData(toLinePoints(m.macd));
+      macdSignal.current?.setData(toLinePoints(m.signal));
+      macdHist.current?.setData(toHist(m.hist));
+    }
+  }, [bars, inds.panes.rsi, inds.panes.macd]);
+
   const status = !history ? 'Loading chart…' : history.length === 0 ? 'No candles yet' : null;
 
   return (
@@ -246,6 +416,40 @@ export function PriceChart({
             onChange={setKind}
           />
           <Legend candle={hovered ?? latest ?? history?.at(-1) ?? null} />
+        </div>
+        <div className="chart-inds" role="group" aria-label="Chart indicators">
+          {OVERLAYS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={inds.overlays[item.id] ? 'chart-ind active' : 'chart-ind'}
+              style={inds.overlays[item.id] ? { color: item.color, boxShadow: `inset 0 0 0 1px ${item.color}` } : undefined}
+              onClick={() =>
+                setInds((current) => ({
+                  ...current,
+                  overlays: { ...current.overlays, [item.id]: !current.overlays[item.id] },
+                }))
+              }
+            >
+              {item.label}
+            </button>
+          ))}
+          <span className="chart-ind-sep" />
+          {PANES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={inds.panes[item.id] ? 'chart-ind active' : 'chart-ind'}
+              onClick={() =>
+                setInds((current) => ({
+                  ...current,
+                  panes: { ...current.panes, [item.id]: !current.panes[item.id] },
+                }))
+              }
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
         <div className="chart-canvas" ref={container} />
         {status && (
