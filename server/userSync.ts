@@ -1,97 +1,59 @@
-import { authenticate, privy, requireStarknetAddress, requireWallet, type Session } from './privy.js';
-import { HttpError, readJson, withErrors } from './http.js';
+import { authenticate, findWallet, privy, requireStarknetAddress, requireWallet, type Session } from './privy.js';
+import { HttpError, withErrors } from './http.js';
 import { dbConfigured } from './db.js';
-import {
-  externalIdFor,
-  normalizeEmail,
-  privySigninFromUser,
-  upsertAppUser,
-  SIGNIN_METHODS,
-  type AppUserRecord,
-  type SigninMethod,
-} from './users.js';
+import { externalIdFor, privySigninFromUser, upsertAppUser, type AppUserRecord } from './users.js';
 
-function parseSigninMethod(value: unknown): SigninMethod | null {
-  return typeof value === 'string' && SIGNIN_METHODS.has(value as SigninMethod) ? (value as SigninMethod) : null;
-}
-
-async function recordFromSession(
-  session: Session,
-  hints: {
-    signinMethod?: SigninMethod | null;
-    email?: string | null;
-    address?: string | null;
-    starknetWallet?: string | null;
-    tradingAddress?: string | null;
-  },
-): Promise<AppUserRecord> {
+/**
+ * Identity and wallet addresses come only from the authenticated session.
+ * The stored trading address decides which wallet the server signs with,
+ * so client-supplied values must never be written here.
+ */
+async function recordFromSession(session: Session): Promise<AppUserRecord> {
   if (session.kind === 'starknet') {
-    const trading = hints.tradingAddress ?? (await requireWallet(session, 'ethereum')).address;
+    const trading = await requireWallet(session, 'ethereum');
     return {
       externalId: externalIdFor('starknet', session.address),
       signinMethod: 'starknet',
       address: session.address,
-      email: hints.email ?? null,
-      starknetWallet: hints.starknetWallet ?? session.address,
-      tradingAddress: trading,
+      email: null,
+      starknetWallet: session.address,
+      tradingAddress: trading.address,
     };
   }
 
   if (session.kind === 'solana') {
     const [starknet, trading] = await Promise.all([
-      hints.starknetWallet ? Promise.resolve(hints.starknetWallet) : requireStarknetAddress(session),
-      hints.tradingAddress
-        ? Promise.resolve(hints.tradingAddress)
-        : requireWallet(session, 'ethereum').then((wallet) => wallet.address),
+      requireStarknetAddress(session),
+      requireWallet(session, 'ethereum'),
     ]);
     return {
       externalId: externalIdFor('solana', session.address),
       signinMethod: 'solana',
       address: session.address,
-      email: hints.email ?? null,
+      email: null,
       starknetWallet: starknet,
-      tradingAddress: trading,
+      tradingAddress: trading.address,
     };
   }
 
-  const privyUser = await privy().users()._get(session.userId).catch(() => null);
-  const identity = privyUser
-    ? privySigninFromUser(privyUser)
-    : {
-        externalId: `privy:${session.userId}`,
-        signinMethod: 'email' as const,
-        email: null as string | null,
-        address: null as string | null,
-        privyUserId: session.userId,
-      };
+  const privyUser = await privy()
+    .users()
+    ._get(session.userId)
+    .catch(() => {
+      throw new HttpError(503, 'Could not load your account, please try again');
+    });
+  const identity = privySigninFromUser(privyUser);
 
-  const method = hints.signinMethod ?? identity.signinMethod;
-  const email = hints.email ?? identity.email ?? null;
-  const address = hints.address ?? identity.address ?? null;
-
-  let externalId = identity.externalId;
-  if (method === 'email' && email) externalId = externalIdFor('email', email);
-  else if (method !== 'email' && address) externalId = externalIdFor(method, address);
-
-  const [starknetWallet, tradingAddress] = await Promise.all([
-    hints.starknetWallet
-      ? Promise.resolve(hints.starknetWallet)
-      : requireStarknetAddress(session).catch(() => null),
-    hints.tradingAddress
-      ? Promise.resolve(hints.tradingAddress)
-      : requireWallet(session, 'ethereum')
-          .then((wallet) => wallet.address)
-          .catch(() => null),
+  const [starknet, trading] = await Promise.all([
+    findWallet(session.userId, 'starknet').catch(() => undefined),
+    findWallet(session.userId, 'ethereum').catch(() => undefined),
   ]);
 
   return {
-    externalId,
-    signinMethod: method,
-    email,
-    address,
+    ...identity,
     privyUserId: session.userId,
-    starknetWallet,
-    tradingAddress,
+    starknetWallet: starknet?.address ?? null,
+    tradingAddress: trading?.address ?? null,
   };
 }
 
@@ -99,20 +61,12 @@ async function recordFromSession(
 export const handleUserSync = withErrors(async (request) => {
   if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed');
   const session = await authenticate(request);
-  const body = (await readJson(request).catch(() => ({}))) as Record<string, unknown>;
-
-  const record = await recordFromSession(session, {
-    signinMethod: parseSigninMethod(body.signinMethod),
-    email: typeof body.email === 'string' ? normalizeEmail(body.email) : null,
-    address: typeof body.address === 'string' ? body.address : null,
-    starknetWallet: typeof body.starknetWallet === 'string' ? body.starknetWallet : null,
-    tradingAddress: typeof body.tradingAddress === 'string' ? body.tradingAddress : null,
-  });
 
   if (!dbConfigured()) {
     return { ok: false, skipped: true, reason: 'database not configured' };
   }
 
+  const record = await recordFromSession(session);
   await upsertAppUser(record);
   return {
     ok: true,

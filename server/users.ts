@@ -96,24 +96,33 @@ export interface StoredUserWallets {
   tradingAddress: string | null;
 }
 
-/** Stored wallet addresses for an external identity, or null when unknown/DB down. Never throws. */
+/**
+ * Stored wallet addresses for an external identity, or null when unknown.
+ * Throws when the database cannot be read, so callers never mistake an outage for a new user.
+ */
 export async function findAppUserWallets(externalId: string): Promise<StoredUserWallets | null> {
   if (!dbConfigured()) return null;
-  try {
-    const sql = db();
-    const rows = await sql`
-      select starknet_wallet, trading_address
-      from public.app_users
-      where external_id = ${externalId}
-      limit 1
-    `;
-    const row = rows[0] as { starknet_wallet: string | null; trading_address: string | null } | undefined;
-    if (!row) return null;
-    return { starknetWallet: row.starknet_wallet, tradingAddress: row.trading_address };
-  } catch (error) {
-    console.error('app_users wallet lookup failed:', error instanceof Error ? error.message : error);
-    return null;
-  }
+  const sql = db();
+  const rows = await sql`
+    select starknet_wallet, trading_address
+    from public.app_users
+    where external_id = ${externalId}
+    limit 1
+  `;
+  const row = rows[0] as { starknet_wallet: string | null; trading_address: string | null } | undefined;
+  if (!row) return null;
+  return { starknetWallet: row.starknet_wallet, tradingAddress: row.trading_address };
+}
+
+/** Point an external login's trading wallet at a server-pinned address. */
+export async function pinTradingAddress(externalId: string, tradingAddress: string): Promise<void> {
+  if (!dbConfigured()) return;
+  await db()`
+    update public.app_users
+    set trading_address = ${tradingAddress}, updated_at = now()
+    where external_id = ${externalId}
+      and lower(coalesce(trading_address, '')) <> ${tradingAddress.toLowerCase()}
+  `;
 }
 
 /** Upsert a user on sign-in. Never throws to callers — login must not fail if DB is down. */
@@ -150,8 +159,16 @@ export async function upsertAppUser(record: AppUserRecord): Promise<void> {
         email = coalesce(excluded.email, public.app_users.email),
         address = coalesce(excluded.address, public.app_users.address),
         privy_user_id = coalesce(excluded.privy_user_id, public.app_users.privy_user_id),
-        starknet_wallet = coalesce(excluded.starknet_wallet, public.app_users.starknet_wallet),
-        trading_address = coalesce(excluded.trading_address, public.app_users.trading_address),
+        starknet_wallet = case
+          when public.app_users.privy_user_id is null and excluded.privy_user_id is null
+            then coalesce(public.app_users.starknet_wallet, excluded.starknet_wallet)
+          else coalesce(excluded.starknet_wallet, public.app_users.starknet_wallet)
+        end,
+        trading_address = case
+          when public.app_users.privy_user_id is null and excluded.privy_user_id is null
+            then coalesce(public.app_users.trading_address, excluded.trading_address)
+          else coalesce(excluded.trading_address, public.app_users.trading_address)
+        end,
         last_signin_at = now(),
         updated_at = now()
     `;

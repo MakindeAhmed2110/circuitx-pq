@@ -7,7 +7,7 @@ import {
   type SolanaSession,
   type StarknetSession,
 } from './session.js';
-import { externalIdFor, findAppUserWallets, privySigninFromUser, upsertAppUser } from './users.js';
+import { externalIdFor, findAppUserWallets, pinTradingAddress, privySigninFromUser, upsertAppUser } from './users.js';
 
 const FELT_HEX = /^0x[0-9a-fA-F]{1,64}$/;
 
@@ -97,18 +97,24 @@ export async function getOrCreateWallet(userId: string, chainType: ChainType): P
 }
 
 /**
- * Trading / Starknet wallets for external Starknet-wallet logins.
- * Owned by the app authorization key (no Privy end-user).
- *
- * Privy idempotency keys only dedupe wallet creation for 24 hours, so a bare
- * `create` on every login mints a fresh empty wallet a day later and orphans
- * the previous one's funds. Resolve the stored wallet first (DB address ->
- * Privy lookup), then by a permanent external_id, and only create as a last
- * resort (idempotency key still guards concurrent first logins).
+ * Accounts whose original trading wallet was orphaned before login wallets were reused.
+ * The pinned wallet always wins over whatever is stored.
  */
+const PINNED_STARKNET_TRADING_WALLETS: Record<string, string> = {
+  '0x2f6b5e95c55681dee1df5e13a0b16798e3c41d7422601195ea7a80900f098a1': '0x69467a614D129dd891f205EA1E30D8e3B7b2e84e',
+};
+
+function sameAddress(a: string, b: string): boolean {
+  try {
+    return BigInt(a) === BigInt(b);
+  } catch {
+    return a === b;
+  }
+}
+
 async function findWalletByAddress(address: string, chainType: ChainType): Promise<Wallet | undefined> {
   for await (const wallet of privy().wallets().list({ address, chain_type: chainType })) {
-    return wallet;
+    if (wallet.chain_type === chainType && sameAddress(wallet.address, address)) return wallet;
   }
   return undefined;
 }
@@ -127,24 +133,69 @@ async function findLoginWallet(
   try {
     if (storedAddress) {
       const wallet = await findWalletByAddress(storedAddress, chainType);
-      if (wallet) return wallet;
-      console.error(`Stored ${chainType} wallet ${storedAddress} not found in Privy; falling back to external_id lookup`);
+      if (!wallet) {
+        console.error(`Stored ${chainType} wallet ${storedAddress} not found in Privy`);
+        throw new HttpError(503, 'Could not load your trading account, please try again');
+      }
+      if (wallet.external_id && wallet.external_id !== externalId) {
+        console.error(`Stored ${chainType} wallet ${storedAddress} is tagged for another login`);
+        throw new HttpError(409, 'Your trading account needs attention, please contact support');
+      }
+      // A Privy-user wallet can share a Solana identity row; app-owned logins use their own wallet.
+      if (!wallet.owner_id) return wallet;
     }
     for await (const wallet of privy().wallets().list({ external_id: externalId, chain_type: chainType })) {
-      return wallet;
+      if (wallet.external_id === externalId && wallet.chain_type === chainType) return wallet;
     }
   } catch (error) {
-    console.error('Login wallet lookup failed, falling back to create:', error instanceof Error ? error.message : error);
+    if (error instanceof HttpError) throw error;
+    console.error('Login wallet lookup failed:', error instanceof Error ? error.message : error);
+    throw new HttpError(503, 'Could not load your trading account, please try again');
   }
   return undefined;
 }
 
+async function storedLoginWallets(userExternalId: string) {
+  try {
+    return await findAppUserWallets(userExternalId);
+  } catch (error) {
+    console.error('app_users wallet lookup failed:', error instanceof Error ? error.message : error);
+    throw new HttpError(503, 'Could not load your trading account, please try again');
+  }
+}
+
+/**
+ * Trading / Starknet wallets for external Starknet-wallet logins.
+ * Owned by the app authorization key (no Privy end-user).
+ *
+ * Privy idempotency keys only dedupe wallet creation for 24 hours, so a bare
+ * `create` on every login mints a fresh empty wallet a day later and orphans
+ * the previous one's funds. Resolve the stored wallet first (DB address ->
+ * Privy lookup), then by a permanent external_id, and only create as a last
+ * resort (idempotency key still guards concurrent first logins).
+ * A failed lookup aborts instead of creating a replacement wallet.
+ */
 export async function getOrCreateStarknetLoginWallet(
   starknetAddress: string,
   chainType: ChainType,
 ): Promise<Wallet> {
   const externalId = loginWalletExternalId('sn', chainType, starknetAddress);
-  const stored = await findAppUserWallets(externalIdFor('starknet', starknetAddress));
+  const userExternalId = externalIdFor('starknet', starknetAddress);
+  const pinned =
+    chainType === 'ethereum'
+      ? PINNED_STARKNET_TRADING_WALLETS[`0x${BigInt(starknetAddress).toString(16)}`]
+      : undefined;
+  if (pinned) {
+    const wallet = await findLoginWallet(externalId, chainType, pinned);
+    if (!wallet || !sameAddress(wallet.address, pinned)) {
+      throw new HttpError(503, 'Could not load your trading account, please try again');
+    }
+    await pinTradingAddress(userExternalId, wallet.address).catch((error) =>
+      console.error('Pinning trading wallet failed:', error instanceof Error ? error.message : error),
+    );
+    return wallet;
+  }
+  const stored = await storedLoginWallets(userExternalId);
   const existing = await findLoginWallet(externalId, chainType, stored?.tradingAddress);
   if (existing) return existing;
   return privy()
@@ -160,7 +211,7 @@ export async function getOrCreateStarknetLoginWallet(
 /** App-owned wallets pegged to a Solana pubkey (funds Starknet + HL trading EVM). */
 export async function getOrCreateSolanaLoginWallet(solanaAddress: string, chainType: ChainType): Promise<Wallet> {
   const externalId = loginWalletExternalId('sol', chainType, solanaAddress);
-  const stored = await findAppUserWallets(externalIdFor('solana', solanaAddress));
+  const stored = await storedLoginWallets(externalIdFor('solana', solanaAddress));
   const storedAddress = chainType === 'ethereum' ? stored?.tradingAddress : stored?.starknetWallet;
   const existing = await findLoginWallet(externalId, chainType, storedAddress);
   if (existing) return existing;
